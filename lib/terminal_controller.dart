@@ -154,9 +154,9 @@ class TerminalController extends ChangeNotifier {
   Future<bool> runScriptRemote(ScriptEntry script) async {
     if (!isRunning) return false;
 
-    final String content;
+    final List<int> bytes;
     try {
-      content = await File(script.path).readAsString();
+      bytes = await File(script.path).readAsBytes();
     } catch (_) {
       return false;
     }
@@ -166,36 +166,23 @@ class TerminalController extends ChangeNotifier {
       '/tmp',
       'termup-${DateTime.now().microsecondsSinceEpoch}$extension',
     );
-    var delimiter =
-        '__TERMUP_SCRIPT_${DateTime.now().microsecondsSinceEpoch}__';
-    while (content.contains(delimiter)) {
-      delimiter = '${delimiter}_';
-    }
-    final body = content.endsWith('\n') ? content : '$content\n';
-    final interpreter = _remoteInterpreterFor(script);
     final target = _quotePosix(remotePath);
-    final runner = interpreter == null ? target : '$interpreter $target';
+    final encoded = base64Encode(bytes);
+    final written = await runShellCommand(
+      "printf '%s' '$encoded' | "
+      "(base64 -d 2>/dev/null || base64 -D) > $target && "
+      "printf '__TERMUP_WRITE_OK__'",
+    );
+    if (written == null || !written.contains('__TERMUP_WRITE_OK__')) {
+      return false;
+    }
 
-    final command = StringBuffer()
-      ..writeln(
-        ' stty -echo 2>/dev/null; old_ps1=\$PS1; old_ps2=\$PS2; PS1=; PS2=',
-      )
-      ..writeln("tmp=${_quotePosix(remotePath)}")
-      ..writeln("cat > \"\$tmp\" <<'$delimiter'")
-      ..write(body)
-      ..writeln(delimiter)
-      ..writeln(
-        "( trap 'rm -f \"\$tmp\"' EXIT; chmod +x \"\$tmp\"; "
-        'stty echo 2>/dev/null; $runner ); '
-        'PS1=\$old_ps1; PS2=\$old_ps2; unset old_ps1 old_ps2 tmp; '
-        'stty echo 2>/dev/null',
-      );
-
-    write('$command\r');
+    final interpreter = _remoteInterpreterFor(script);
+    write(" $interpreter $target; rm -f $target\r");
     return true;
   }
 
-  String? _remoteInterpreterFor(ScriptEntry script) {
+  String _remoteInterpreterFor(ScriptEntry script) {
     return switch (script.extension) {
       '.sh' => 'sh',
       '.bash' => 'bash',

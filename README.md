@@ -197,9 +197,11 @@ Estrutura, inspirada em um painel lateral de dashboard:
 Ao executar, o drawer fecha e o foco volta ao terminal.
 
 Como o catálogo aponta para arquivos locais, executar um script enquanto o shell
-ativo está em uma sessão SSH envia o **conteúdo** do script para o host remoto
-via here-doc. Ele é gravado em um arquivo temporário em `/tmp`, executado no
-diretório atual remoto e removido em seguida.
+ativo está em uma sessão SSH envia o **conteúdo** do script (em base64) para o
+host remoto. Ele é gravado em um arquivo temporário em `/tmp`, executado no
+diretório atual remoto e removido em seguida. O conteúdo do script não é exibido
+no terminal; apenas a saída do script e uma linha curta de execução do arquivo
+temporário.
 
 ## Drawer de arquivos
 
