@@ -539,58 +539,61 @@ class _GitBranchRow extends StatelessWidget {
       onTap: onTap,
       mouseCursor: SystemMouseCursors.click,
       hoverColor: context.appColors.hover,
-      child: Padding(
-        padding: const EdgeInsets.only(left: Space.gap),
-        child: Row(
-          children: [
-            Icon(
-              Icons.account_tree_outlined,
-              size: IconSize.base,
-              color: branch.isCurrent
-                  ? context.appColors.accent
-                  : context.appColors.muted,
-            ),
-            const SizedBox(width: Space.gap),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      branch.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: Type.base,
-                        height: 1.2,
-                        fontFamily: Palette.mono,
-                        fontWeight: branch.isCurrent
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: branch.isCurrent
-                            ? context.appColors.text
-                            : context.appColors.text.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
-                  if (branch.upstream.isNotEmpty) ...[
-                    const SizedBox(width: Space.gap),
+      child: SizedBox(
+        height: IconSize.base + Space.gap * 2,
+        child: Padding(
+          padding: const EdgeInsets.only(left: Space.gap),
+          child: Row(
+            children: [
+              Icon(
+                Icons.account_tree_outlined,
+                size: IconSize.base,
+                color: branch.isCurrent
+                    ? context.appColors.accent
+                    : context.appColors.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: Row(
+                  children: [
                     Flexible(
                       child: Text(
-                        branch.upstream,
+                        branch.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: Type.base,
+                          height: 1.2,
                           fontFamily: Palette.mono,
-                          color: context.appColors.muted,
+                          fontWeight: branch.isCurrent
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: branch.isCurrent
+                              ? context.appColors.text
+                              : context.appColors.text.withValues(alpha: 0.85),
                         ),
                       ),
                     ),
+                    if (branch.upstream.isNotEmpty) ...[
+                      const SizedBox(width: Space.gap),
+                      Flexible(
+                        child: Text(
+                          branch.upstream,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: Type.base,
+                            fontFamily: Palette.mono,
+                            color: context.appColors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

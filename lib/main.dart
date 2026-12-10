@@ -917,7 +917,7 @@ class _TerminalMenu extends StatelessWidget {
             ),
             _MenuAction(
               icon: Icons.account_tree_outlined,
-              label: 'GITOLLS',
+              label: 'GITOOLS',
               onTap: () => onAction('git'),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
