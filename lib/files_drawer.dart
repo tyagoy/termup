@@ -817,61 +817,49 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.all(Space.pad),
-      decoration: BoxDecoration(
-        color: context.appColors.surface,
+    return Material(
+      color: context.appColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        border: Border.all(color: context.appColors.line),
+        side: BorderSide(color: context.appColors.line),
       ),
-      child: Column(
+      child: Table(
+        columnWidths: const {
+          0: FixedColumnWidth(96),
+          1: FlexColumnWidth(),
+          2: FlexColumnWidth(),
+          3: FlexColumnWidth(),
+        },
+        border: TableBorder(
+          horizontalInside: BorderSide(color: context.appColors.line),
+          verticalInside: BorderSide(color: context.appColors.line),
+        ),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
-          Row(
+          TableRow(
             children: [
-              const SizedBox(width: 88),
+              const SizedBox(height: 36),
               for (final label in ['Ler', 'Escrever', 'Executar'])
-                Expanded(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      color: context.appColors.muted,
-                    ),
-                  ),
-                ),
+                _PermissionHeaderCell(label),
             ],
           ),
-          const SizedBox(height: Space.gap),
-          for (var group = 0; group < 3; group++) ...[
-            if (group > 0) const SizedBox(height: Space.gap),
-            Row(
+          for (var group = 0; group < 3; group++)
+            TableRow(
               children: [
-                SizedBox(
-                  width: 88,
-                  child: Text(
-                    ['Dono', 'Grupo', 'Outros'][group],
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      color: context.appColors.text,
-                    ),
-                  ),
-                ),
+                _PermissionLabelCell(['Dono', 'Grupo', 'Outros'][group]),
                 for (var column = 0; column < 3; column++)
-                  Expanded(
-                    child: _PermissionCell(
-                      selected: _permissions[group * 3 + column],
-                      onTap: _saving
-                          ? null
-                          : () => setState(() {
-                              final index = group * 3 + column;
-                              _permissions[index] = !_permissions[index];
-                            }),
-                    ),
+                  _PermissionCell(
+                    selected: _permissions[group * 3 + column],
+                    onTap: _saving
+                        ? null
+                        : () => setState(() {
+                            final index = group * 3 + column;
+                            _permissions[index] = !_permissions[index];
+                          }),
                   ),
               ],
             ),
-          ],
         ],
       ),
     );
@@ -980,6 +968,51 @@ class _DeleteFileDialog extends StatelessWidget {
   }
 }
 
+class _PermissionHeaderCell extends StatelessWidget {
+  const _PermissionHeaderCell(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 36,
+      child: Center(
+        child: Text(
+          label,
+          style: TextStyle(fontSize: Type.base, color: context.appColors.muted),
+        ),
+      ),
+    );
+  }
+}
+
+class _PermissionLabelCell extends StatelessWidget {
+  const _PermissionLabelCell(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: Type.base,
+              color: context.appColors.text,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PermissionCell extends StatelessWidget {
   const _PermissionCell({required this.selected, required this.onTap});
 
@@ -988,26 +1021,16 @@ class _PermissionCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: onTap == null
-            ? SystemMouseCursors.basic
-            : SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(Corner.radius),
-        child: Container(
-          height: 36,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? context.appColors.hover : context.appColors.bg,
-            borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(
-              color: selected
-                  ? context.appColors.accent
-                  : context.appColors.line,
-            ),
-          ),
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: onTap == null
+          ? SystemMouseCursors.basic
+          : SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: SizedBox(
+        height: 44,
+        width: double.infinity,
+        child: Center(
           child: Icon(
             selected ? Icons.check_rounded : Icons.remove_rounded,
             size: 18,
