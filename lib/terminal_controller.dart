@@ -549,7 +549,7 @@ class TerminalController extends ChangeNotifier {
 
   bool _terminalLooksAtPrompt() {
     final buffer = terminal.buffer;
-    for (var y = buffer.height - 1; y >= 0 && y > buffer.height - 12; y--) {
+    for (var y = buffer.absoluteCursorY; y >= 0; y--) {
       final text = buffer.lines[y].getText().trimRight();
       if (text.isEmpty) continue;
       return text.endsWith('\$') ||
