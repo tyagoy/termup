@@ -259,7 +259,6 @@ class _InterfaceTab extends StatelessWidget {
                   _InterfaceThemeRow(
                     theme: customTheme,
                     selected: interface.themeId == 'custom',
-                    imported: true,
                     onTap: () =>
                         onChanged(interface.copyWith(themeId: 'custom')),
                   ),
@@ -321,13 +320,11 @@ class _InterfaceThemeRow extends StatelessWidget {
     required this.theme,
     required this.selected,
     required this.onTap,
-    this.imported = false,
   });
 
   final InterfaceTheme theme;
   final bool selected;
   final VoidCallback onTap;
-  final bool imported;
 
   @override
   Widget build(BuildContext context) {
@@ -359,16 +356,6 @@ class _InterfaceThemeRow extends StatelessWidget {
                 ),
               ),
             ),
-            if (imported) ...[
-              const SizedBox(width: Space.gap),
-              Text(
-                'Importado',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  color: context.appColors.muted,
-                ),
-              ),
-            ],
             const SizedBox(width: Space.pad),
             Row(
               mainAxisSize: MainAxisSize.min,
