@@ -19,6 +19,7 @@ Future<TermupSettings?> showOptionsDialog(
 }) {
   return showDialog<TermupSettings>(
     context: context,
+    barrierColor: context.appColors.scrim,
     builder: (_) => OptionsDialog(initial: initial, themes: themes),
   );
 }

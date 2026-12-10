@@ -30,6 +30,7 @@ Future<SearchQuery?> showSearchDialog(
 }) {
   return showDialog<SearchQuery>(
     context: context,
+    barrierColor: context.appColors.scrim,
     builder: (_) => SearchDialog(
       initialPattern: initialPattern,
       initialColor: initialColor,

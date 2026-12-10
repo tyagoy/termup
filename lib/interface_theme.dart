@@ -34,6 +34,12 @@ class InterfaceColors extends ThemeExtension<InterfaceColors> {
   final Color accent;
   final Color danger;
 
+  /// Overlay used behind drawers and dialogs. It contrasts with the theme:
+  /// dark scrim on light interfaces, white scrim on dark interfaces.
+  Color get scrim => bg.computeLuminance() > 0.5
+      ? const Color(0x73000000)
+      : const Color(0x59FFFFFF);
+
   /// Used only when an asset cannot be loaded.
   static const InterfaceColors fallbackDark = InterfaceColors(
     bg: Color(0xFF0B0E13),

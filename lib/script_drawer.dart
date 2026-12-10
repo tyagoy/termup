@@ -75,6 +75,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
   Future<void> _create() async {
     await showDialog<void>(
       context: context,
+      barrierColor: context.appColors.scrim,
       builder: (_) => _ScriptFormDialog(store: widget.store),
     );
   }
@@ -82,6 +83,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
   Future<void> _edit(ScriptEntry entry) async {
     await showDialog<void>(
       context: context,
+      barrierColor: context.appColors.scrim,
       builder: (_) => _ScriptFormDialog(store: widget.store, initial: entry),
     );
   }
@@ -422,6 +424,7 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
 
     final confirmed = await showDialog<bool>(
       context: context,
+      barrierColor: context.appColors.scrim,
       builder: (_) => _DeleteScriptDialog(entry: entry),
     );
     if (confirmed != true) return;

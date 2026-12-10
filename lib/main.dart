@@ -627,7 +627,7 @@ class _TerminalPageState extends State<TerminalPage> {
                                 behavior: HitTestBehavior.opaque,
                                 onTap: _closeDrawer,
                                 child: ColoredBox(
-                                  color: Colors.black.withValues(alpha: 0.45),
+                                  color: context.appColors.scrim,
                                 ),
                               ),
                             ),
