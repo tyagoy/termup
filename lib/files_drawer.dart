@@ -274,10 +274,7 @@ class _FileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.gap,
-        vertical: Space.gap,
-      ),
+      padding: const EdgeInsets.only(left: Space.gap),
       child: Row(
         children: [
           Icon(
@@ -304,28 +301,34 @@ class _FileRow extends StatelessWidget {
               ),
             ),
           ),
+          Tooltip(
+            message: 'Detalhes',
+            child: InkWell(
+              onTap: onMore,
+              mouseCursor: SystemMouseCursors.click,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              hoverColor: context.appColors.hover,
+              child: Padding(
+                padding: const EdgeInsets.all(Space.gap),
+                child: Icon(
+                  Icons.more_horiz_rounded,
+                  size: IconSize.base,
+                  color: context.appColors.muted,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
 
-    return Row(
-      children: [
-        Expanded(
-          child: onTap == null
-              ? content
-              : InkWell(
-                  onTap: onTap,
-                  mouseCursor: SystemMouseCursors.click,
-                  hoverColor: context.appColors.hover,
-                  child: content,
-                ),
-        ),
-        _FilesIconButton(
-          icon: Icons.more_horiz_rounded,
-          tooltip: 'Detalhes',
-          onTap: onMore,
-        ),
-      ],
+    if (onTap == null) return content;
+
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: content,
     );
   }
 }
