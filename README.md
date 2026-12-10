@@ -205,6 +205,9 @@ visual. Ele começa na pasta atual do shell ativo e lista diretórios e arquivos
 - clicar em uma pasta abre a pasta e recarrega a lista;
 - a seta para cima sobe um nível;
 - arquivos são exibidos apenas para consulta, sem abrir;
+- o botão **⋯** no fim de cada linha abre **Propriedades**, com metadados,
+  renomear, permissões POSIX (ler/escrever/executar por dono, grupo e outros),
+  salvar alterações e excluir o item;
 - clicar no **caminho** aplica um `cd` no shell ativo para ir até a pasta atual;
 - navegar no drawer (pastas/seta) não altera o shell até você clicar no caminho.
 

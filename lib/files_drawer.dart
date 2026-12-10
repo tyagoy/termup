@@ -122,6 +122,15 @@ class _FilesDrawerState extends State<FilesDrawer> {
 
   bool get _canGoUp => p.dirname(_path) != _path;
 
+  Future<void> _showDetails(_FileEntry entry) async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _FileDetailsDialog(entry: entry),
+    );
+    if (mounted) _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -232,6 +241,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
         return _FileRow(
           entry: entry,
           onTap: entry.isDirectory ? () => _openFolder(entry.path) : null,
+          onMore: () => _showDetails(entry),
         );
       },
     );
@@ -251,10 +261,15 @@ class _FileEntry {
 }
 
 class _FileRow extends StatelessWidget {
-  const _FileRow({required this.entry, required this.onTap});
+  const _FileRow({
+    required this.entry,
+    required this.onTap,
+    required this.onMore,
+  });
 
   final _FileEntry entry;
   final VoidCallback? onTap;
+  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -293,13 +308,24 @@ class _FileRow extends StatelessWidget {
       ),
     );
 
-    if (onTap == null) return content;
-
-    return InkWell(
-      onTap: onTap,
-      mouseCursor: SystemMouseCursors.click,
-      hoverColor: context.appColors.hover,
-      child: content,
+    return Row(
+      children: [
+        Expanded(
+          child: onTap == null
+              ? content
+              : InkWell(
+                  onTap: onTap,
+                  mouseCursor: SystemMouseCursors.click,
+                  hoverColor: context.appColors.hover,
+                  child: content,
+                ),
+        ),
+        _FilesIconButton(
+          icon: Icons.more_horiz_rounded,
+          tooltip: 'Detalhes',
+          onTap: onMore,
+        ),
+      ],
     );
   }
 }
@@ -338,6 +364,747 @@ class _FilesIconButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+const List<int> _permissionBits = [
+  0x100,
+  0x80,
+  0x40,
+  0x20,
+  0x10,
+  0x08,
+  0x04,
+  0x02,
+  0x01,
+];
+
+String _permissionString(int mode) {
+  const chars = ['r', 'w', 'x', 'r', 'w', 'x', 'r', 'w', 'x'];
+  final buffer = StringBuffer();
+  for (var i = 0; i < _permissionBits.length; i++) {
+    buffer.write((mode & _permissionBits[i]) != 0 ? chars[i] : '-');
+  }
+  return buffer.toString();
+}
+
+String _octalMode(int mode) => (mode & 0xFFF).toRadixString(8).padLeft(3, '0');
+
+String _formatSize(int size) {
+  if (size < 1024) return '$size B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  var value = size / 1024;
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return '${value.toStringAsFixed(value >= 10 ? 0 : 1)} ${units[unit]}';
+}
+
+String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+String _formatDate(DateTime value) {
+  final date = value.toLocal();
+  return '${date.year}-${_twoDigits(date.month)}-${_twoDigits(date.day)} '
+      '${_twoDigits(date.hour)}:${_twoDigits(date.minute)}';
+}
+
+class _FileDetailsDialog extends StatefulWidget {
+  const _FileDetailsDialog({required this.entry});
+
+  final _FileEntry entry;
+
+  @override
+  State<_FileDetailsDialog> createState() => _FileDetailsDialogState();
+}
+
+class _FileDetailsDialogState extends State<_FileDetailsDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.entry.name,
+  );
+  late List<bool> _permissions;
+  FileStat? _stat;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _readMetadata();
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _readMetadata() {
+    try {
+      final stat = FileStat.statSync(widget.entry.path);
+      _stat = stat;
+      _permissions = [
+        for (final bit in _permissionBits) (stat.mode & bit) != 0,
+      ];
+    } catch (_) {
+      _stat = null;
+      _permissions = List<bool>.filled(9, false);
+      _error = 'Não foi possível ler os metadados.';
+    }
+  }
+
+  int get _selectedPermissions {
+    var mode = 0;
+    for (var i = 0; i < _permissionBits.length; i++) {
+      if (_permissions[i]) mode |= _permissionBits[i];
+    }
+    return mode;
+  }
+
+  int get _fullMode {
+    final special = (_stat?.mode ?? 0) & 0xE00;
+    return special | _selectedPermissions;
+  }
+
+  String get _typeLabel => widget.entry.isDirectory ? 'Pasta' : 'Arquivo';
+
+  String get _sizeLabel {
+    final stat = _stat;
+    if (stat == null) return '—';
+    if (widget.entry.isDirectory) return '—';
+    return _formatSize(stat.size);
+  }
+
+  String get _modifiedLabel {
+    final stat = _stat;
+    return stat == null ? '—' : _formatDate(stat.modified);
+  }
+
+  String get _permissionLabel {
+    final stat = _stat;
+    if (stat == null || Platform.isWindows) return '—';
+    return '${_permissionString(stat.mode)} · ${_octalMode(stat.mode)}';
+  }
+
+  void _fail(String message) {
+    setState(() {
+      _saving = false;
+      _error = message;
+    });
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (name.isEmpty) return _fail('Informe um nome.');
+    if (name == '.' ||
+        name == '..' ||
+        name.contains('/') ||
+        name.contains('\\')) {
+      return _fail('Nome inválido.');
+    }
+
+    final newPath = p.join(p.dirname(widget.entry.path), name);
+    final renamed = name != widget.entry.name;
+    if (renamed) {
+      final existing = await FileSystemEntity.type(newPath);
+      if (existing != FileSystemEntityType.notFound) {
+        return _fail('Já existe um item com esse nome.');
+      }
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      if (!Platform.isWindows && _stat != null) {
+        final result = await Process.run('chmod', [
+          _octalMode(_fullMode),
+          widget.entry.path,
+        ]);
+        if (result.exitCode != 0) {
+          final message = result.stderr.toString().trim();
+          throw Exception(message.isEmpty ? 'chmod falhou' : message);
+        }
+      }
+
+      if (renamed) {
+        if (widget.entry.isDirectory) {
+          await Directory(widget.entry.path).rename(newPath);
+        } else {
+          await File(widget.entry.path).rename(newPath);
+        }
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Não foi possível salvar: $error';
+      });
+    }
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _DeleteFileDialog(entry: widget.entry),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      if (widget.entry.isDirectory) {
+        await Directory(widget.entry.path).delete();
+      } else {
+        await File(widget.entry.path).delete();
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = widget.entry.isDirectory
+            ? 'Não foi possível excluir. A pasta pode não estar vazia.'
+            : 'Não foi possível excluir o arquivo.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.pad,
+                Space.gap,
+                Space.gap,
+                Space.gap,
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    'Propriedades',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontWeight: FontWeight.w600,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                  const Spacer(),
+                  _FilesIconButton(
+                    icon: Icons.close_rounded,
+                    tooltip: 'Fechar',
+                    onTap: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _metadataCard(context),
+                    const SizedBox(height: Space.pad),
+                    const _DetailLabel('Nome'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _name,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _save(),
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontFamily: Palette.mono,
+                        color: context.appColors.text,
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        filled: true,
+                        fillColor: context.appColors.bg,
+                        contentPadding: const EdgeInsets.all(Space.pad),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(Corner.radius),
+                          borderSide: BorderSide(color: context.appColors.line),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(Corner.radius),
+                          borderSide: BorderSide(color: context.appColors.line),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(Corner.radius),
+                          borderSide: BorderSide(
+                            color: context.appColors.accent,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: Space.pad),
+                    const _DetailLabel('Permissões'),
+                    const SizedBox(height: Space.gap),
+                    _permissionsCard(context),
+                    if (_error != null) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          height: 1.4,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: 'EXCLUIR',
+                      onTap: _saving ? null : _delete,
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: 'CANCELAR',
+                      onTap: _saving ? null : () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: _saving ? 'SALVANDO' : 'SALVAR',
+                      onTap: _saving ? null : _save,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metadataCard(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(Space.pad),
+      decoration: BoxDecoration(
+        color: context.appColors.surface,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: context.appColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                widget.entry.isDirectory
+                    ? Icons.folder_outlined
+                    : Icons.insert_drive_file_outlined,
+                size: IconSize.base,
+                color: widget.entry.isDirectory
+                    ? context.appColors.accent
+                    : context.appColors.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              Text(
+                _typeLabel,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.gap),
+          Text(
+            widget.entry.path,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: Type.base,
+              height: 1.35,
+              fontFamily: Palette.mono,
+              color: context.appColors.muted.withValues(alpha: 0.7),
+            ),
+          ),
+          const SizedBox(height: Space.pad),
+          _DetailLine(label: 'Tipo', value: _typeLabel),
+          _DetailLine(label: 'Tamanho', value: _sizeLabel),
+          _DetailLine(label: 'Modificado', value: _modifiedLabel),
+          _DetailLine(label: 'Permissões', value: _permissionLabel),
+        ],
+      ),
+    );
+  }
+
+  Widget _permissionsCard(BuildContext context) {
+    if (Platform.isWindows) {
+      return Container(
+        padding: const EdgeInsets.all(Space.pad),
+        decoration: BoxDecoration(
+          color: context.appColors.surface,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          border: Border.all(color: context.appColors.line),
+        ),
+        child: Text(
+          'Permissões POSIX não estão disponíveis no Windows.',
+          style: TextStyle(
+            fontSize: Type.base,
+            height: 1.4,
+            color: context.appColors.muted,
+          ),
+        ),
+      );
+    }
+
+    if (_stat == null) {
+      return Container(
+        padding: const EdgeInsets.all(Space.pad),
+        decoration: BoxDecoration(
+          color: context.appColors.surface,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          border: Border.all(color: context.appColors.line),
+        ),
+        child: Text(
+          'Não foi possível ler as permissões deste item.',
+          style: TextStyle(
+            fontSize: Type.base,
+            height: 1.4,
+            color: context.appColors.muted,
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(Space.pad),
+      decoration: BoxDecoration(
+        color: context.appColors.surface,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: context.appColors.line),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const SizedBox(width: 88),
+              for (final label in ['Ler', 'Escrever', 'Executar'])
+                Expanded(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      color: context.appColors.muted,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: Space.gap),
+          for (var group = 0; group < 3; group++) ...[
+            if (group > 0) const SizedBox(height: Space.gap),
+            Row(
+              children: [
+                SizedBox(
+                  width: 88,
+                  child: Text(
+                    ['Dono', 'Grupo', 'Outros'][group],
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                ),
+                for (var column = 0; column < 3; column++)
+                  Expanded(
+                    child: _PermissionCell(
+                      selected: _permissions[group * 3 + column],
+                      onTap: _saving
+                          ? null
+                          : () => setState(() {
+                              final index = group * 3 + column;
+                              _permissions[index] = !_permissions[index];
+                            }),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DeleteFileDialog extends StatelessWidget {
+  const _DeleteFileDialog({required this.entry});
+
+  final _FileEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                entry.isDirectory ? 'Excluir Pasta' : 'Excluir Arquivo',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Remover "${entry.name}" permanentemente?',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      height: 1.5,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: Space.gap),
+                  Text(
+                    entry.path,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      height: 1.4,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.muted.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  if (entry.isDirectory) ...[
+                    const SizedBox(height: Space.gap),
+                    Text(
+                      'A pasta precisa estar vazia para ser removida.',
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        height: 1.4,
+                        color: context.appColors.muted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(false),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: 'EXCLUIR',
+                      onTap: () => Navigator.of(context).pop(true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PermissionCell extends StatelessWidget {
+  const _PermissionCell({required this.selected, required this.onTap});
+
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: onTap == null
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        child: Container(
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? context.appColors.hover : context.appColors.bg,
+            borderRadius: BorderRadius.circular(Corner.radius),
+            border: Border.all(
+              color: selected
+                  ? context.appColors.accent
+                  : context.appColors.line,
+            ),
+          ),
+          child: Icon(
+            selected ? Icons.check_rounded : Icons.remove_rounded,
+            size: 18,
+            color: selected
+                ? context.appColors.accent
+                : context.appColors.muted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DetailLabel extends StatelessWidget {
+  const _DetailLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: Type.base,
+        fontWeight: FontWeight.w600,
+        color: context.appColors.muted,
+      ),
+    );
+  }
+}
+
+class _DetailLine extends StatelessWidget {
+  const _DetailLine({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: Type.base,
+                color: context.appColors.muted,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: Type.base,
+                fontFamily: Palette.mono,
+                color: context.appColors.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilesDialogButton extends StatelessWidget {
+  const _FilesDialogButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style:
+          OutlinedButton.styleFrom(
+            foregroundColor: context.appColors.text,
+            disabledForegroundColor: context.appColors.muted.withValues(
+              alpha: 0.35,
+            ),
+            side: BorderSide(color: context.appColors.line),
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Corner.radius),
+            ),
+            textStyle: const TextStyle(
+              fontSize: Type.base,
+              fontWeight: FontWeight.w500,
+            ),
+          ).copyWith(
+            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+          ),
+      child: Text(label),
     );
   }
 }
