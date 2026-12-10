@@ -728,9 +728,7 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
   Widget _metadataCard(BuildContext context) {
     return _MetadataTable(
       rows: [
-        ('Caminho', widget.entry.path),
-        ('Tipo', _typeLabel),
-        ('Tamanho', _sizeLabel),
+        if (!widget.entry.isDirectory) ('Tamanho', _sizeLabel),
         ('Modificado', _modifiedLabel),
         ('Permissões', _permissionLabel),
       ],
