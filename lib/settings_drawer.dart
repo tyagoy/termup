@@ -502,26 +502,35 @@ class _TerminalTabState extends State<_TerminalTab> {
         children: [
           const _FieldLabel('Esquema de Cores'),
           const SizedBox(height: Space.gap),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: terminalThemePresets.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: Space.pad,
-              mainAxisSpacing: Space.pad,
-              mainAxisExtent: 78,
+          Container(
+            decoration: BoxDecoration(
+              color: context.appColors.surface,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              border: Border.all(color: context.appColors.line),
             ),
-            itemBuilder: (context, index) {
-              final preset = terminalThemePresets[index];
-              return _ThemeSwatch(
-                preset: preset,
-                selected: preset.id == terminal.colorScheme,
-                onTap: () => widget.onChanged(
-                  widget.terminal.copyWith(colorScheme: preset.id),
-                ),
-              );
-            },
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < terminalThemePresets.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: context.appColors.line,
+                    ),
+                  _TerminalThemeRow(
+                    preset: terminalThemePresets[i],
+                    selected:
+                        terminalThemePresets[i].id == terminal.colorScheme,
+                    onTap: () => widget.onChanged(
+                      widget.terminal.copyWith(
+                        colorScheme: terminalThemePresets[i].id,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: Space.pad),
           _FieldLabel('Fonte'),
@@ -625,8 +634,8 @@ class _TerminalTabState extends State<_TerminalTab> {
   }
 }
 
-class _ThemeSwatch extends StatelessWidget {
-  const _ThemeSwatch({
+class _TerminalThemeRow extends StatelessWidget {
+  const _TerminalThemeRow({
     required this.preset,
     required this.selected,
     required this.onTap,
@@ -639,62 +648,46 @@ class _ThemeSwatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = preset.theme;
-    return Tooltip(
-      message: preset.label,
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(Corner.radius),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(Space.gap),
-          decoration: BoxDecoration(
-            color: theme.background,
-            borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(
-              color: selected
-                  ? context.appColors.accent
-                  : context.appColors.line,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.pad,
+          vertical: Space.gap,
+        ),
+        color: selected ? context.appColors.hover : Colors.transparent,
+        child: Row(
+          children: [
+            _RadioDot(selected: selected),
+            const SizedBox(width: Space.pad),
+            Expanded(
+              child: Text(
                 preset.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: Type.base,
-                  fontWeight: FontWeight.w600,
-                  color: theme.foreground,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: context.appColors.text,
                 ),
               ),
-              const SizedBox(height: Space.gap),
-              Row(
-                children: [
-                  for (final color in [
-                    theme.red,
-                    theme.green,
-                    theme.yellow,
-                    theme.blue,
-                    theme.magenta,
-                    theme.cyan,
-                  ])
-                    Container(
-                      width: 14,
-                      height: 14,
-                      margin: const EdgeInsets.only(right: 4),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(width: Space.pad),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ColorDot(color: theme.red),
+                _ColorDot(color: theme.green),
+                _ColorDot(color: theme.yellow),
+                _ColorDot(color: theme.blue),
+                _ColorDot(color: theme.magenta),
+                _ColorDot(color: theme.cyan),
+              ],
+            ),
+          ],
         ),
       ),
     );
