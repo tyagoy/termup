@@ -312,8 +312,10 @@ class TerminalController extends ChangeNotifier {
     try {
       // Split the marker in the printed command so the shell's own echo of
       // the command line does not contain the full marker by accident.
+      // Leading space lets shells configured with ignorespace keep the
+      // internal command out of history.
       write(
-        "printf '\\n%s%s\\n' '$startPrefix' '$suffix'; "
+        " printf '\\n%s%s\\n' '$startPrefix' '$suffix'; "
         "{ $command ; } ; "
         "printf '\\n%s%s\\n' '$endPrefix' '$suffix'\r",
       );
