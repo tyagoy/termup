@@ -179,17 +179,10 @@ class _SearchDialogState extends State<SearchDialog> {
                     ),
                   ),
                   const SizedBox(height: Space.gap),
-                  Wrap(
-                    spacing: Space.gap,
-                    runSpacing: Space.gap,
-                    children: [
-                      for (final color in searchHighlightColors)
-                        _ColorSwatch(
-                          color: color,
-                          selected: color == _color,
-                          onTap: () => setState(() => _color = color),
-                        ),
-                    ],
+                  _ColorBar(
+                    colors: searchHighlightColors,
+                    selected: _color,
+                    onSelected: (color) => setState(() => _color = color),
                   ),
                   const SizedBox(height: Space.gap),
                   Text(
@@ -228,44 +221,55 @@ class _SearchDialogState extends State<SearchDialog> {
   }
 }
 
-class _ColorSwatch extends StatelessWidget {
-  const _ColorSwatch({
-    required this.color,
+class _ColorBar extends StatelessWidget {
+  const _ColorBar({
+    required this.colors,
     required this.selected,
-    required this.onTap,
+    required this.onSelected,
   });
 
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
+  final List<Color> colors;
+  final Color selected;
+  final ValueChanged<Color> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'Cor',
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: SystemMouseCursors.click,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 32,
-          height: 32,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-            border: Border.all(
-              color: selected ? context.appColors.text : context.appColors.line,
-              width: selected ? 2 : 1,
+    return Container(
+      height: 40,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Corner.radius),
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: context.appColors.line),
+      ),
+      child: Row(
+        children: [
+          for (final color in colors)
+            Expanded(
+              child: Tooltip(
+                message: 'Cor',
+                child: InkWell(
+                  onTap: () => onSelected(color),
+                  mouseCursor: SystemMouseCursors.click,
+                  child: Container(
+                    color: color,
+                    alignment: Alignment.center,
+                    child: color == selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: IconSize.base,
+                            color: color.computeLuminance() > 0.5
+                                ? Colors.black87
+                                : Colors.white,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
             ),
-          ),
-          child: selected
-              ? Icon(
-                  Icons.check_rounded,
-                  size: IconSize.base,
-                  color: context.appColors.bg,
-                )
-              : null,
-        ),
+        ],
       ),
     );
   }
