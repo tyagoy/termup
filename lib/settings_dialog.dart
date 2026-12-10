@@ -235,28 +235,19 @@ class _InterfaceTab extends StatelessWidget {
         children: [
           const _FieldLabel('Tema da Interface'),
           const SizedBox(height: Space.gap),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _InterfaceThemeCard(
-                  theme: themes.dark,
-                  selected: interface.themeId == 'dark',
-                  onTap: () => onChanged(interface.copyWith(themeId: 'dark')),
-                ),
-              ),
-              const SizedBox(width: Space.gap),
-              Expanded(
-                child: _InterfaceThemeCard(
-                  theme: themes.light,
-                  selected: interface.themeId == 'light',
-                  onTap: () => onChanged(interface.copyWith(themeId: 'light')),
-                ),
-              ),
-            ],
+          _InterfaceThemeCard(
+            theme: themes.dark,
+            selected: interface.themeId == 'dark',
+            onTap: () => onChanged(interface.copyWith(themeId: 'dark')),
+          ),
+          const SizedBox(height: Space.gap),
+          _InterfaceThemeCard(
+            theme: themes.light,
+            selected: interface.themeId == 'light',
+            onTap: () => onChanged(interface.copyWith(themeId: 'light')),
           ),
           if (customTheme != null) ...[
-            const SizedBox(height: Space.pad),
+            const SizedBox(height: Space.gap),
             _InterfaceThemeCard(
               theme: customTheme,
               selected: interface.themeId == 'custom',
@@ -307,16 +298,6 @@ class _InterfaceTab extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: Space.pad),
-          Text(
-            'As cores são aplicadas ao painel, abas, drawers, menus e diálogos. '
-            'Tamanhos e fontes da interface continuam com os valores atuais.',
-            style: TextStyle(
-              fontSize: Type.base,
-              height: 1.4,
-              color: context.appColors.muted.withValues(alpha: 0.6),
-            ),
-          ),
         ],
       ),
     );
