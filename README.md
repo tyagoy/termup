@@ -196,6 +196,10 @@ Estrutura, inspirada em um painel lateral de dashboard:
 
 Ao executar, o drawer fecha e o foco volta ao terminal.
 
+Como o catálogo aponta para arquivos locais, executar um script enquanto o shell
+ativo está em uma sessão SSH abre uma **nova aba local** e roda o script nela,
+em vez de enviar o caminho local para o host remoto.
+
 ## Drawer de arquivos
 
 A opção **ARQUIVOS** do menu de contexto abre um segundo drawer no mesmo padrão

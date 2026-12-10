@@ -223,18 +223,21 @@ class _TerminalPageState extends State<TerminalPage> {
       initialDirectory: directory,
       shell: _terminalSettings.shell,
     );
-    controller.addListener(_onShellChanged);
-    final tab = _TerminalTab(controller: controller);
-    _listenToBuffer(controller);
-
-    setState(() {
-      _tabs.add(tab);
-      _activeTab = _tabs.length - 1;
-    });
+    _registerTab(controller);
     unawaited(controller.start());
     _syncWindowTitle();
     _applySearchHighlights();
     _focusActiveSurface();
+  }
+
+  void _registerTab(TerminalController controller) {
+    controller.addListener(_onShellChanged);
+    final tab = _TerminalTab(controller: controller);
+    _listenToBuffer(controller);
+    setState(() {
+      _tabs.add(tab);
+      _activeTab = _tabs.length - 1;
+    });
   }
 
   void _selectTab(int index) {
@@ -523,11 +526,56 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 
   void _runScript(ScriptEntry script) {
-    _controller.runScript(script);
-    if (script.context == RunContext.pwd) {
-      unawaited(_controller.resolveCurrentDirectory());
-    }
+    unawaited(_runScriptInContext(script));
+  }
+
+  Future<void> _runScriptInContext(ScriptEntry script) async {
+    final controller = _controller;
     _closeDrawer();
+
+    // A script from the local catalog cannot be executed by the remote shell.
+    // In an SSH session, open a local tab and run it there instead.
+    if (await controller.isRemoteShell(force: true)) {
+      if (!mounted) return;
+      _runScriptInLocalTab(script);
+      return;
+    }
+
+    controller.runScript(script);
+    if (script.context == RunContext.pwd) {
+      unawaited(controller.resolveCurrentDirectory());
+    }
+  }
+
+  void _runScriptInLocalTab(ScriptEntry script) {
+    final controller = TerminalController(
+      initialDirectory: defaultHomeDirectory(),
+      shell: _terminalSettings.shell,
+    );
+    _registerTab(controller);
+    _syncWindowTitle();
+    _applySearchHighlights();
+    _focusActiveSurface();
+    unawaited(_startAndRunScript(controller, script));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Shell remoto detectado; o script local foi aberto em uma nova aba.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _startAndRunScript(
+    TerminalController controller,
+    ScriptEntry script,
+  ) async {
+    await controller.start();
+    if (!mounted) return;
+    controller.runScript(script);
+    if (script.context == RunContext.pwd) {
+      unawaited(controller.resolveCurrentDirectory());
+    }
   }
 
   @override
