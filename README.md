@@ -224,10 +224,10 @@ Quando o shell ativo está conectado por SSH (cliente `ssh` em primeiro plano), 
 drawer consulta o `pwd` e a listagem **pelo próprio pty**, então os arquivos e o
 caminho exibidos são os do host remoto.
 
-O caminho da aba/título é monitorado pelo próprio shell: quando o texto do
-prompt muda, o app executa `pwd -P` silenciosamente e compara com o último
-caminho. Isso cobre `cd` manual, `exit` do SSH e a conexão SSH, sem depender da
-árvore de processos para o título.
+No shell local, o caminho da aba/título vem de `/proc/<pid>/cwd`, sem executar
+comandos extras. Em SSH, quando o texto do prompt muda, o app executa `pwd -P`
+silenciosamente e compara com o último caminho; isso cobre `cd` remoto, `exit` e
+a conexão SSH.
 
 O modal **Propriedades** também funciona no host remoto:
 

@@ -39,7 +39,6 @@ class TerminalController extends ChangeNotifier {
   Timer? _skipPromptTimer;
   bool _suppressNextOutput = false;
   String? _lastPromptText;
-  bool _initialPromptSeen = false;
 
   static final RegExp _silentMarkerPattern = RegExp(
     r'__TERMUP_(?:START|END)_[A-Za-z0-9_]+__\r?\n?',
@@ -537,6 +536,11 @@ class TerminalController extends ChangeNotifier {
   /// scripts that change the shell state.
   Future<void> _refreshCwdFromPrompt() async {
     if (_disposed || _silentCommand != null) return;
+    if (!await isRemoteShell(force: true)) {
+      await resolveCurrentDirectory();
+      return;
+    }
+
     if (_skipNextPromptRefresh) {
       _skipNextPromptRefresh = false;
       _skipPromptTimer?.cancel();
@@ -544,13 +548,7 @@ class TerminalController extends ChangeNotifier {
       return;
     }
     final prompt = _currentPromptText();
-    if (prompt == null) return;
-    if (!_initialPromptSeen) {
-      _initialPromptSeen = true;
-      _lastPromptText = prompt;
-      return;
-    }
-    if (prompt == _lastPromptText) return;
+    if (prompt == null || prompt == _lastPromptText) return;
     _lastPromptText = prompt;
 
     final output = await runShellCommand('pwd -P', hideTrailingPrompt: true);
@@ -561,8 +559,8 @@ class TerminalController extends ChangeNotifier {
     });
 
     final value = output?.trim();
-    if (value == null || value.isEmpty || _disposed) return;
-    if (value != _currentDirectory) {
+    if (_disposed) return;
+    if (value != null && value.isNotEmpty && value != _currentDirectory) {
       _currentDirectory = value;
       notifyListeners();
     }
