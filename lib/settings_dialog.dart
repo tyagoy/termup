@@ -105,13 +105,17 @@ class _OptionsDialogState extends State<OptionsDialog> {
         borderRadius: BorderRadius.circular(Corner.radius),
         side: BorderSide(color: context.appColors.line),
       ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 860, maxHeight: 720),
+      child: SizedBox(
+        width: math.min(720, MediaQuery.sizeOf(context).width - Space.gap * 2),
+        height: math.max(
+          360,
+          math.min(720, MediaQuery.sizeOf(context).height - Space.gap * 2),
+        ),
         child: DefaultTabController(
           length: 3,
           initialIndex: 1,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
@@ -158,11 +162,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
                   Tab(text: 'Integração'),
                 ],
               ),
-              SizedBox(
-                height: math.max(
-                  240,
-                  math.min(470, MediaQuery.sizeOf(context).height - 260),
-                ),
+              Expanded(
                 child: TabBarView(
                   children: [
                     _InterfaceTab(
@@ -241,14 +241,14 @@ class _InterfaceTab extends StatelessWidget {
             selected: interface.themeId == 'dark',
             onTap: () => onChanged(interface.copyWith(themeId: 'dark')),
           ),
-          const SizedBox(height: Space.gap),
+          const SizedBox(height: Space.pad),
           _InterfaceThemeCard(
             theme: themes.light,
             selected: interface.themeId == 'light',
             onTap: () => onChanged(interface.copyWith(themeId: 'light')),
           ),
           if (customTheme != null) ...[
-            const SizedBox(height: Space.gap),
+            const SizedBox(height: Space.pad),
             _InterfaceThemeCard(
               theme: customTheme,
               selected: interface.themeId == 'custom',
@@ -512,8 +512,8 @@ class _TerminalTabState extends State<_TerminalTab> {
             itemCount: terminalThemePresets.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
-              crossAxisSpacing: Space.gap,
-              mainAxisSpacing: Space.gap,
+              crossAxisSpacing: Space.pad,
+              mainAxisSpacing: Space.pad,
               mainAxisExtent: 78,
             ),
             itemBuilder: (context, index) {
