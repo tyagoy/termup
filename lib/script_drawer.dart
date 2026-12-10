@@ -105,26 +105,36 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
   }
 
   Widget _header() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        Space.pad,
-        Space.gap,
-        Space.gap,
-        Space.gap,
-      ),
-      decoration: BoxDecoration(
-        color: context.appColors.surface,
-        border: Border(bottom: BorderSide(color: context.appColors.line)),
-      ),
-      child: Row(
-        children: [
-          const Spacer(),
-          _HeaderIconButton(
-            icon: Icons.add_rounded,
-            tooltip: 'Criar Script',
-            onTap: _create,
-          ),
-        ],
+    return Material(
+      color: context.appColors.surface,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          Space.pad,
+          Space.gap,
+          Space.gap,
+          Space.gap,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.appColors.line)),
+        ),
+        child: Row(
+          children: [
+            Text(
+              'Scripts',
+              style: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
+                color: context.appColors.text,
+              ),
+            ),
+            const Spacer(),
+            _HeaderIconButton(
+              icon: Icons.add_rounded,
+              tooltip: 'Criar Script',
+              onTap: _create,
+            ),
+          ],
+        ),
       ),
     );
   }
