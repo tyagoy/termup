@@ -222,9 +222,12 @@ visual. Ele começa na pasta atual do shell ativo e lista diretórios e arquivos
 
 Quando o shell ativo está conectado por SSH (cliente `ssh` em primeiro plano), o
 drawer consulta o `pwd` e a listagem **pelo próprio pty**, então os arquivos e o
-caminho exibidos são os do host remoto. O app também detecta a transição de
-conexão/desconexão: ao aparecer o prompt remoto, consulta o `pwd` e atualiza o
-rótulo da aba e o título da janela; ao desconectar, volta ao `pwd` local.
+caminho exibidos são os do host remoto.
+
+O caminho da aba/título é monitorado pelo próprio shell: quando o texto do
+prompt muda, o app executa `pwd -P` silenciosamente e compara com o último
+caminho. Isso cobre `cd` manual, `exit` do SSH e a conexão SSH, sem depender da
+árvore de processos para o título.
 
 O modal **Propriedades** também funciona no host remoto:
 

@@ -35,9 +35,10 @@ class TerminalController extends ChangeNotifier {
   int _silentCounter = 0;
   bool _remoteCached = false;
   DateTime _remoteCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
-  Timer? _remoteProbeTimer;
-  bool _remoteConnectPending = false;
-  int _remoteProbeAttempts = 0;
+  bool _skipNextPromptRefresh = false;
+  Timer? _skipPromptTimer;
+  bool _suppressNextOutput = false;
+  String? _lastPromptText;
 
   static final RegExp _silentMarkerPattern = RegExp(
     r'__TERMUP_(?:START|END)_[A-Za-z0-9_]+__\r?\n?',
@@ -116,8 +117,6 @@ class TerminalController extends ChangeNotifier {
   /// Kills the current shell and starts a fresh one.
   Future<void> restart() async {
     _cancelSilent();
-    _remoteProbeTimer?.cancel();
-    _remoteConnectPending = false;
     final old = _pty;
     _pty = null;
     _exitCode = null;
@@ -390,11 +389,16 @@ class TerminalController extends ChangeNotifier {
   Future<String?> runShellCommand(
     String command, {
     Duration timeout = const Duration(seconds: 8),
+    bool hideTrailingPrompt = false,
   }) {
     final completer = Completer<String?>();
     _silentQueue = _silentQueue
         .then((_) async {
-          final result = await _runShellCommand(command, timeout);
+          final result = await _runShellCommand(
+            command,
+            timeout,
+            hideTrailingPrompt: hideTrailingPrompt,
+          );
           if (!completer.isCompleted) completer.complete(result);
         })
         .catchError((Object _) {
@@ -403,7 +407,11 @@ class TerminalController extends ChangeNotifier {
     return completer.future;
   }
 
-  Future<String?> _runShellCommand(String command, Duration timeout) async {
+  Future<String?> _runShellCommand(
+    String command,
+    Duration timeout, {
+    bool hideTrailingPrompt = false,
+  }) async {
     if (_disposed || !isRunning) return null;
     final token =
         '${DateTime.now().microsecondsSinceEpoch}_${_silentCounter++}';
@@ -415,6 +423,7 @@ class TerminalController extends ChangeNotifier {
     final silent = _SilentCommand(
       startMarker: startMarker,
       endMarker: endMarker,
+      hideTrailingPrompt: hideTrailingPrompt,
     );
     _silentCommand = silent;
     silent.completer = Completer<String?>();
@@ -449,10 +458,17 @@ class TerminalController extends ChangeNotifier {
                 .trim()
           : '';
       final trailing = text.substring(endIndex + silent.endMarker.length);
-      _finishSilent(payload, trailing: trailing);
+      _finishSilent(
+        payload,
+        trailing: silent.hideTrailingPrompt ? null : trailing,
+      );
       return;
     }
 
+    if (_suppressNextOutput) {
+      _suppressNextOutput = false;
+      return;
+    }
     final clean = data.replaceAll(_silentMarkerPattern, '');
     if (clean.isNotEmpty) terminal.write(clean);
     _scheduleCwdRefresh();
@@ -465,7 +481,13 @@ class TerminalController extends ChangeNotifier {
     _silentTimer?.cancel();
     _silentTimer = null;
     if (!silent.completer.isCompleted) silent.completer.complete(result);
-    if (trailing != null && trailing.isNotEmpty) terminal.write(trailing);
+    if (silent.hideTrailingPrompt) {
+      if (trailing == null || trailing.isEmpty) {
+        _suppressNextOutput = true;
+      }
+    } else if (trailing != null && trailing.isNotEmpty) {
+      terminal.write(trailing);
+    }
   }
 
   void _cancelSilent() {
@@ -505,61 +527,55 @@ class TerminalController extends ChangeNotifier {
     if (_disposed || Platform.isWindows) return;
     _cwdDebounce?.cancel();
     _cwdDebounce = Timer(const Duration(milliseconds: 300), () {
-      if (!_disposed) unawaited(_refreshCwdAfterOutput());
+      if (!_disposed) unawaited(_refreshCwdFromPrompt());
     });
   }
 
-  Future<void> _refreshCwdAfterOutput() async {
-    final wasRemote = _remoteCached;
-    final remote = await isRemoteShell(force: true);
-    if (remote) {
-      if (!wasRemote || _remoteConnectPending) {
-        _remoteConnectPending = true;
-        _remoteProbeAttempts = 0;
-        _scheduleRemotePromptProbe();
-      }
+  /// After each prompt, asks the shell for `pwd` and updates the title/state
+  /// when the directory changed. This covers manual `cd`, SSH connect/exit and
+  /// scripts that change the shell state.
+  Future<void> _refreshCwdFromPrompt() async {
+    if (_disposed || _silentCommand != null) return;
+    if (_skipNextPromptRefresh) {
+      _skipNextPromptRefresh = false;
+      _skipPromptTimer?.cancel();
+      _skipPromptTimer = null;
       return;
     }
+    final prompt = _currentPromptText();
+    if (prompt == null || prompt == _lastPromptText) return;
+    _lastPromptText = prompt;
 
-    if (wasRemote) {
-      _remoteConnectPending = false;
-      _remoteProbeTimer?.cancel();
-      await resolveCurrentDirectory();
-      return;
-    }
-
-    await resolveCurrentDirectory();
-  }
-
-  void _scheduleRemotePromptProbe() {
-    if (_disposed || !_remoteConnectPending) return;
-    _remoteProbeTimer?.cancel();
-    _remoteProbeTimer = Timer(const Duration(milliseconds: 400), () async {
-      if (_disposed || !_remoteConnectPending) return;
-      if (_terminalLooksAtPrompt()) {
-        _remoteConnectPending = false;
-        _remoteProbeAttempts = 0;
-        await resolveCurrentDirectoryFromShell();
-        return;
-      }
-      _remoteProbeAttempts++;
-      if (_remoteProbeAttempts < 5) _scheduleRemotePromptProbe();
+    final output = await runShellCommand('pwd -P', hideTrailingPrompt: true);
+    _skipNextPromptRefresh = true;
+    _skipPromptTimer?.cancel();
+    _skipPromptTimer = Timer(const Duration(milliseconds: 600), () {
+      _skipNextPromptRefresh = false;
     });
+
+    final value = output?.trim();
+    if (value == null || value.isEmpty || _disposed) return;
+    if (value != _currentDirectory) {
+      _currentDirectory = value;
+      notifyListeners();
+    }
   }
 
-  bool _terminalLooksAtPrompt() {
+  String? _currentPromptText() {
     final buffer = terminal.buffer;
     for (var y = buffer.absoluteCursorY; y >= 0; y--) {
       final text = buffer.lines[y].getText().trimRight();
       if (text.isEmpty) continue;
-      return text.endsWith('\$') ||
+      final isPrompt =
+          text.endsWith('\$') ||
           text.endsWith('%') ||
           text.endsWith('#') ||
           text.endsWith('>') ||
           text.endsWith('❯') ||
           text.endsWith('λ');
+      return isPrompt ? text : null;
     }
-    return false;
+    return null;
   }
 
   void _onTerminalOutput(String data) {
@@ -741,7 +757,6 @@ class TerminalController extends ChangeNotifier {
     _disposed = true;
     _cancelSilent();
     _silentTimer?.cancel();
-    _remoteProbeTimer?.cancel();
     _cwdDebounce?.cancel();
     _outputSub?.cancel();
     _outputSub = null;
@@ -777,10 +792,15 @@ class ShellFileInfo {
 }
 
 class _SilentCommand {
-  _SilentCommand({required this.startMarker, required this.endMarker});
+  _SilentCommand({
+    required this.startMarker,
+    required this.endMarker,
+    required this.hideTrailingPrompt,
+  });
 
   final String startMarker;
   final String endMarker;
+  final bool hideTrailingPrompt;
   final StringBuffer buffer = StringBuffer();
   late Completer<String?> completer;
 }
