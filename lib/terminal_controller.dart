@@ -148,6 +148,66 @@ class TerminalController extends ChangeNotifier {
     write('$command\r');
   }
 
+  /// Sends the local script contents to the current (possibly SSH) shell,
+  /// writes them to a temporary remote file, runs it in the remote cwd and
+  /// removes the file afterwards.
+  Future<bool> runScriptRemote(ScriptEntry script) async {
+    if (!isRunning) return false;
+
+    final String content;
+    try {
+      content = await File(script.path).readAsString();
+    } catch (_) {
+      return false;
+    }
+
+    final extension = script.extension.isEmpty ? '.sh' : script.extension;
+    final remotePath = p.posix.join(
+      '/tmp',
+      'termup-${DateTime.now().microsecondsSinceEpoch}$extension',
+    );
+    var delimiter =
+        '__TERMUP_SCRIPT_${DateTime.now().microsecondsSinceEpoch}__';
+    while (content.contains(delimiter)) {
+      delimiter = '${delimiter}_';
+    }
+    final body = content.endsWith('\n') ? content : '$content\n';
+    final interpreter = _remoteInterpreterFor(script);
+    final target = _quotePosix(remotePath);
+    final runner = interpreter == null ? target : '$interpreter $target';
+
+    final command = StringBuffer()
+      ..writeln(
+        ' stty -echo 2>/dev/null; old_ps1=\$PS1; old_ps2=\$PS2; PS1=; PS2=',
+      )
+      ..writeln("tmp=${_quotePosix(remotePath)}")
+      ..writeln("cat > \"\$tmp\" <<'$delimiter'")
+      ..write(body)
+      ..writeln(delimiter)
+      ..writeln(
+        "( trap 'rm -f \"\$tmp\"' EXIT; chmod +x \"\$tmp\"; "
+        'stty echo 2>/dev/null; $runner ); '
+        'PS1=\$old_ps1; PS2=\$old_ps2; unset old_ps1 old_ps2 tmp; '
+        'stty echo 2>/dev/null',
+      );
+
+    write('$command\r');
+    return true;
+  }
+
+  String? _remoteInterpreterFor(ScriptEntry script) {
+    return switch (script.extension) {
+      '.sh' => 'sh',
+      '.bash' => 'bash',
+      '.zsh' => 'zsh',
+      '.py' => 'python3',
+      '.rb' => 'ruby',
+      '.pl' => 'perl',
+      '.js' || '.mjs' || '.cjs' => 'node',
+      _ => _readShebang(script.path) ?? 'sh',
+    };
+  }
+
   /// Types a `cd` into the running shell to move it to [path].
   void changeDirectory(String path) {
     if (!isRunning) return;

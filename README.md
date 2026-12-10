@@ -197,8 +197,9 @@ Estrutura, inspirada em um painel lateral de dashboard:
 Ao executar, o drawer fecha e o foco volta ao terminal.
 
 Como o catálogo aponta para arquivos locais, executar um script enquanto o shell
-ativo está em uma sessão SSH abre uma **nova aba local** e roda o script nela,
-em vez de enviar o caminho local para o host remoto.
+ativo está em uma sessão SSH envia o **conteúdo** do script para o host remoto
+via here-doc. Ele é gravado em um arquivo temporário em `/tmp`, executado no
+diretório atual remoto e removido em seguida.
 
 ## Drawer de arquivos
 
