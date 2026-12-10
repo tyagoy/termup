@@ -228,16 +228,30 @@ class _GitDrawerState extends State<GitDrawer> {
     final metadata = await _readBranchMetadata(root, branch);
     if (!mounted) return;
 
-    final deleted = await showDialog<bool>(
+    final changed = await showDialog<bool>(
       context: context,
       barrierColor: context.appColors.scrim,
       builder: (_) => _BranchDetailsDialog(
         branch: branch,
         metadata: metadata,
+        onCheckout: () => _checkoutBranch(branch),
         onDelete: () => _deleteBranch(branch),
       ),
     );
-    if (deleted == true && mounted) _load();
+    if (changed == true && mounted) _load();
+  }
+
+  Future<String?> _checkoutBranch(_GitBranch branch) async {
+    final root = _root;
+    if (root == null) return 'Repositório indisponível.';
+    final result = await _git(['checkout', branch.name], directory: root);
+    if (result.exitCode == 0) return null;
+    final message = result.stderr.trim().isNotEmpty
+        ? result.stderr.trim()
+        : result.stdout.trim();
+    return message.isEmpty
+        ? 'Não foi possível fazer checkout da branch.'
+        : message;
   }
 
   Future<String?> _deleteBranch(_GitBranch branch) async {
@@ -675,11 +689,13 @@ class _BranchDetailsDialog extends StatefulWidget {
   const _BranchDetailsDialog({
     required this.branch,
     required this.metadata,
+    required this.onCheckout,
     required this.onDelete,
   });
 
   final _GitBranch branch;
   final _BranchMetadata? metadata;
+  final Future<String?> Function() onCheckout;
   final Future<String?> Function() onDelete;
 
   @override
@@ -687,11 +703,42 @@ class _BranchDetailsDialog extends StatefulWidget {
 }
 
 class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
+  bool _checkingOut = false;
   bool _deleting = false;
   String? _error;
 
+  bool get _busy => _checkingOut || _deleting;
+
+  Future<void> _checkout() async {
+    if (widget.branch.isCurrent || _busy) return;
+
+    setState(() {
+      _checkingOut = true;
+      _error = null;
+    });
+
+    try {
+      final error = await widget.onCheckout();
+      if (!mounted) return;
+      if (error != null) {
+        setState(() {
+          _checkingOut = false;
+          _error = error;
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _checkingOut = false;
+        _error = 'Não foi possível fazer checkout da branch.';
+      });
+    }
+  }
+
   Future<void> _delete() async {
-    if (widget.branch.isCurrent || _deleting) return;
+    if (widget.branch.isCurrent || _busy) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -814,10 +861,17 @@ class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
                   const SizedBox(width: Space.gap),
                   Expanded(
                     child: _GitDialogButton(
-                      label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
-                      onTap: widget.branch.isCurrent || _deleting
+                      label: _checkingOut ? 'CHECKOUT…' : 'CHECKOUT',
+                      onTap: widget.branch.isCurrent || _busy
                           ? null
-                          : _delete,
+                          : _checkout,
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
+                      onTap: widget.branch.isCurrent || _busy ? null : _delete,
                     ),
                   ),
                 ],
