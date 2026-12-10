@@ -593,10 +593,6 @@ class _TerminalTabState extends State<_TerminalTab> {
               ),
             ),
           ),
-          const SizedBox(height: Space.pad),
-          const _FieldLabel('Prévia'),
-          const SizedBox(height: Space.gap),
-          _TerminalPreview(settings: terminal),
         ],
       ),
     );
@@ -673,58 +669,6 @@ class _ThemeSwatch extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TerminalPreview extends StatelessWidget {
-  const _TerminalPreview({required this.settings});
-
-  final TerminalSettings settings;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = terminalThemePreset(settings.colorScheme).theme;
-    return Container(
-      padding: const EdgeInsets.all(Space.pad),
-      decoration: BoxDecoration(
-        color: theme.background,
-        borderRadius: BorderRadius.circular(Corner.radius),
-        border: Border.all(color: context.appColors.line),
-      ),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: '> ',
-              style: TextStyle(color: theme.green),
-            ),
-            TextSpan(
-              text: 'echo ',
-              style: TextStyle(color: theme.foreground),
-            ),
-            TextSpan(
-              text: '"Termup"',
-              style: TextStyle(color: theme.yellow),
-            ),
-            TextSpan(
-              text: '\nTermup',
-              style: TextStyle(color: theme.foreground),
-            ),
-          ],
-        ),
-        style: TextStyle(
-          fontSize: settings.fontSize.clamp(10, 24).toDouble(),
-          height: 1.25,
-          fontFamily: settings.fontFamily,
-          fontFamilyFallback: const [
-            'DejaVu Sans Mono',
-            'Menlo',
-            'Consolas',
-            'Liberation Mono',
-          ],
         ),
       ),
     );
