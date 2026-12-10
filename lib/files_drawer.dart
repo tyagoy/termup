@@ -5,17 +5,20 @@ import 'package:path/path.dart' as p;
 
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'interface_theme.dart';
+import 'terminal_controller.dart';
 
 /// Right-side drawer that lists the folder of the active shell and lets the
 /// user navigate the file system with the mouse.
 class FilesDrawer extends StatefulWidget {
   const FilesDrawer({
     super.key,
+    required this.controller,
     required this.initialPath,
     required this.visible,
     required this.onApplyPath,
   });
 
+  final TerminalController controller;
   final String initialPath;
   final bool visible;
   final ValueChanged<String> onApplyPath;
@@ -28,50 +31,96 @@ class _FilesDrawerState extends State<FilesDrawer> {
   late String _path = widget.initialPath;
   List<_FileEntry> _entries = const [];
   bool _loading = true;
+  bool _remote = false;
   String? _error;
   int _requestId = 0;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(syncWithShell: true);
   }
 
   @override
   void didUpdateWidget(covariant FilesDrawer oldWidget) {
     super.didUpdateWidget(oldWidget);
     final opened = !oldWidget.visible && widget.visible;
+    final controllerChanged = oldWidget.controller != widget.controller;
     final pathChanged =
         widget.visible && oldWidget.initialPath != widget.initialPath;
-    if (opened || pathChanged) {
+    if (opened || controllerChanged || pathChanged) {
       _path = widget.initialPath;
       _loading = true;
       _error = null;
-      _load();
+      _load(syncWithShell: true);
     }
   }
 
-  Future<void> _load() async {
-    final target = _path;
+  Future<void> _load({bool syncWithShell = false}) async {
     final id = ++_requestId;
     _loading = true;
     _error = null;
 
+    var remote = _remote;
     try {
-      final entries = await _listDirectory(target);
+      remote = await widget.controller.isRemoteShell(force: syncWithShell);
+      var target = _path;
+      if (remote && syncWithShell) {
+        final shellPath = await widget.controller
+            .resolveCurrentDirectoryFromShell();
+        if (shellPath == null || shellPath.isEmpty) {
+          throw StateError('shell pwd unavailable');
+        }
+        target = shellPath;
+      }
+
+      final List<_FileEntry> entries;
+      if (remote) {
+        final shellEntries = await _listShellDirectory(target);
+        if (shellEntries == null) {
+          throw StateError('shell listing unavailable');
+        }
+        entries = shellEntries;
+      } else {
+        entries = await _listDirectory(target);
+      }
+
       if (!mounted || id != _requestId) return;
       setState(() {
+        _remote = remote;
+        _path = target;
         _entries = entries;
         _loading = false;
       });
     } catch (_) {
       if (!mounted || id != _requestId) return;
       setState(() {
+        _remote = remote;
         _entries = const [];
-        _error = 'Não foi possível abrir a pasta.';
+        _error = remote
+            ? 'Não foi possível listar a pasta pelo shell.'
+            : 'Não foi possível abrir a pasta.';
         _loading = false;
       });
     }
+  }
+
+  Future<List<_FileEntry>?> _listShellDirectory(String path) async {
+    final shellEntries = await widget.controller.listShellDirectory(path);
+    if (shellEntries == null) return null;
+    final entries = [
+      for (final entry in shellEntries)
+        _FileEntry(
+          path: p.join(path, entry.name),
+          name: entry.name,
+          isDirectory: entry.isDirectory,
+        ),
+    ];
+    entries.sort((a, b) {
+      if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return entries;
   }
 
   Future<List<_FileEntry>> _listDirectory(String path) async {
@@ -123,6 +172,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   bool get _canGoUp => p.dirname(_path) != _path;
 
   Future<void> _showDetails(_FileEntry entry) async {
+    if (_remote) return;
     await showDialog<void>(
       context: context,
       barrierColor: context.appColors.scrim,
@@ -241,7 +291,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
         return _FileRow(
           entry: entry,
           onTap: entry.isDirectory ? () => _openFolder(entry.path) : null,
-          onMore: () => _showDetails(entry),
+          onMore: _remote ? null : () => _showDetails(entry),
         );
       },
     );
@@ -269,7 +319,7 @@ class _FileRow extends StatelessWidget {
 
   final _FileEntry entry;
   final VoidCallback? onTap;
-  final VoidCallback onMore;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -301,23 +351,24 @@ class _FileRow extends StatelessWidget {
               ),
             ),
           ),
-          Tooltip(
-            message: 'Detalhes',
-            child: InkWell(
-              onTap: onMore,
-              mouseCursor: SystemMouseCursors.click,
-              borderRadius: BorderRadius.circular(Corner.radius),
-              hoverColor: context.appColors.hover,
-              child: Padding(
-                padding: const EdgeInsets.all(Space.gap),
-                child: Icon(
-                  Icons.more_horiz_rounded,
-                  size: IconSize.base,
-                  color: context.appColors.muted,
+          if (onMore != null)
+            Tooltip(
+              message: 'Detalhes',
+              child: InkWell(
+                onTap: onMore,
+                mouseCursor: SystemMouseCursors.click,
+                borderRadius: BorderRadius.circular(Corner.radius),
+                hoverColor: context.appColors.hover,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.gap),
+                  child: Icon(
+                    Icons.more_horiz_rounded,
+                    size: IconSize.base,
+                    color: context.appColors.muted,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

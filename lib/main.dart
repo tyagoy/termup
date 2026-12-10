@@ -651,6 +651,7 @@ class _TerminalPageState extends State<TerminalPage> {
                                     onRun: _runScript,
                                   ),
                                   _DrawerKind.files => FilesDrawer(
+                                    controller: controller,
                                     initialPath: controller.currentDirectory,
                                     visible: _drawerOpen,
                                     onApplyPath: _applyPathToShell,

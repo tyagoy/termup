@@ -211,6 +211,18 @@ visual. Ele começa na pasta atual do shell ativo e lista diretórios e arquivos
 - clicar no **caminho** aplica um `cd` no shell ativo para ir até a pasta atual;
 - navegar no drawer (pastas/seta) não altera o shell até você clicar no caminho.
 
+### Sessões SSH
+
+Quando o shell ativo está conectado por SSH (cliente `ssh` em primeiro plano), o
+drawer consulta o `pwd` e a listagem **pelo próprio pty**, então os arquivos e o
+caminho exibidos são os do host remoto. O rótulo da aba e o título da janela
+também são atualizados com o `pwd` remoto ao abrir o drawer ou aplicar um
+caminho.
+
+Nesse modo, o botão **⋯** de propriedades fica oculto: renomear, permissões e
+exclusão continuam disponíveis apenas para arquivos locais. O shell remoto
+precisa ser compatível com comandos POSIX (`pwd`, `printf`, `[`, globs).
+
 ## Contexto de execução (por script)
 
 Cada registro guarda o próprio contexto, escolhido no formulário de criar/editar.

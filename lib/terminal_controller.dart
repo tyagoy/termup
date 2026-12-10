@@ -29,6 +29,17 @@ class TerminalController extends ChangeNotifier {
   int? _exitCode;
   bool _disposed = false;
 
+  _SilentCommand? _silentCommand;
+  Timer? _silentTimer;
+  Future<void> _silentQueue = Future<void>.value();
+  int _silentCounter = 0;
+  bool _remoteCached = false;
+  DateTime _remoteCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  static final RegExp _silentMarkerPattern = RegExp(
+    r'__TERMUP_(?:START|END)_[A-Za-z0-9_]+__\r?\n?',
+  );
+
   /// True while the shell process is alive.
   bool get isRunning => _pty != null && _exitCode == null;
 
@@ -84,8 +95,7 @@ class TerminalController extends ChangeNotifier {
         .transform(const Utf8Decoder(allowMalformed: true))
         .listen((data) {
           if (_disposed) return;
-          terminal.write(data);
-          _scheduleCwdRefresh();
+          _handlePtyOutput(data);
         }, onError: (Object _) {});
 
     unawaited(
@@ -102,9 +112,12 @@ class TerminalController extends ChangeNotifier {
 
   /// Kills the current shell and starts a fresh one.
   Future<void> restart() async {
+    _cancelSilent();
     final old = _pty;
     _pty = null;
     _exitCode = null;
+    _remoteCached = false;
+    _remoteCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
     _cwdDebounce?.cancel();
     await _outputSub?.cancel();
     _outputSub = null;
@@ -147,7 +160,12 @@ class TerminalController extends ChangeNotifier {
   /// Resolves the live PWD of the shell (Linux/macOS) and caches it.
   ///
   /// On Windows the value comes from OSC 7 emitted by the injected prompt.
-  Future<String> resolveCurrentDirectory() async {
+  Future<String> resolveCurrentDirectory({
+    bool forceRemoteCheck = false,
+  }) async {
+    if (await isRemoteShell(force: forceRemoteCheck)) {
+      return _currentDirectory;
+    }
     if (Platform.isLinux || Platform.isMacOS) {
       final pid = _pty?.pid;
       if (pid != null) {
@@ -162,6 +180,184 @@ class TerminalController extends ChangeNotifier {
       }
     }
     return _currentDirectory;
+  }
+
+  /// Returns true when the local shell is waiting on an interactive SSH-like
+  /// client. In that case the pty is talking to the remote shell, so local
+  /// /proc paths and dart:io file access do not reflect the session.
+  Future<bool> isRemoteShell({bool force = false}) async {
+    if (Platform.environment['TERMUP_FORCE_SHELL_FILES'] == '1') {
+      _remoteCached = true;
+      _remoteCheckedAt = DateTime.now();
+      return true;
+    }
+    if (!Platform.isLinux) return false;
+    final now = DateTime.now();
+    if (!force &&
+        now.difference(_remoteCheckedAt) < const Duration(seconds: 2)) {
+      return _remoteCached;
+    }
+    _remoteCheckedAt = now;
+    final pid = _pty?.pid;
+    if (pid == null) {
+      _remoteCached = false;
+      return false;
+    }
+    _remoteCached = await _hasRemoteChild(pid, 2);
+    return _remoteCached;
+  }
+
+  Future<bool> _hasRemoteChild(int pid, int depth) async {
+    if (depth < 0) return false;
+    const remoteNames = {'ssh', 'autossh', 'mosh', 'telnet'};
+    try {
+      final file = File('/proc/$pid/task/$pid/children');
+      if (!await file.exists()) return false;
+      final raw = (await file.readAsString()).trim();
+      if (raw.isEmpty) return false;
+      for (final value in raw.split(RegExp(r'\s+'))) {
+        final child = int.tryParse(value);
+        if (child == null) continue;
+        try {
+          final comm = (await File('/proc/$child/comm').readAsString()).trim();
+          if (remoteNames.contains(comm)) return true;
+        } catch (_) {}
+        if (await _hasRemoteChild(child, depth - 1)) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  /// Queries `pwd` inside the shell and updates the cached directory.
+  Future<String?> resolveCurrentDirectoryFromShell() async {
+    if (!await isRemoteShell(force: true)) return null;
+    final output = await runShellCommand('pwd -P');
+    final value = output?.trim();
+    if (value == null || value.isEmpty) return null;
+    if (value != _currentDirectory && !_disposed) {
+      _currentDirectory = value;
+      notifyListeners();
+    }
+    return value;
+  }
+
+  /// Lists [path] through the shell. This works for local and SSH sessions.
+  Future<List<ShellDirectoryEntry>?> listShellDirectory(String path) async {
+    if (!await isRemoteShell()) return null;
+    final quoted = _quotePosix(path);
+    final command =
+        "(cd -- $quoted 2>/dev/null && "
+        "for entry in * .[!.]* ..?*; do "
+        "[ -e \"\$entry\" ] || continue; "
+        "if [ -d \"\$entry\" ]; then "
+        "printf 'd:%s\\n' \"\$entry\"; "
+        "else printf 'f:%s\\n' \"\$entry\"; fi; "
+        "done)";
+    final output = await runShellCommand(command);
+    if (output == null) return null;
+
+    final entries = <ShellDirectoryEntry>[];
+    for (var line in output.split('\n')) {
+      if (line.endsWith('\r')) {
+        line = line.substring(0, line.length - 1);
+      }
+      if (line.length < 2) continue;
+      final isDirectory = line.startsWith('d:');
+      if (!isDirectory && !line.startsWith('f:')) continue;
+      final name = line.substring(2);
+      if (name.isEmpty) continue;
+      entries.add(ShellDirectoryEntry(name: name, isDirectory: isDirectory));
+    }
+    entries.sort((a, b) {
+      if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return entries;
+  }
+
+  /// Runs [command] inside the shell without leaving its output in the
+  /// terminal view. Used for file listing and cwd queries over SSH.
+  Future<String?> runShellCommand(
+    String command, {
+    Duration timeout = const Duration(seconds: 8),
+  }) {
+    final completer = Completer<String?>();
+    _silentQueue = _silentQueue
+        .then((_) async {
+          final result = await _runShellCommand(command, timeout);
+          if (!completer.isCompleted) completer.complete(result);
+        })
+        .catchError((Object _) {
+          if (!completer.isCompleted) completer.complete(null);
+        });
+    return completer.future;
+  }
+
+  Future<String?> _runShellCommand(String command, Duration timeout) async {
+    if (_disposed || !isRunning) return null;
+    final token =
+        '${DateTime.now().microsecondsSinceEpoch}_${_silentCounter++}';
+    const startPrefix = '__TERMUP_START_';
+    const endPrefix = '__TERMUP_END_';
+    final suffix = '${token}__';
+    final startMarker = '$startPrefix$suffix';
+    final endMarker = '$endPrefix$suffix';
+    final silent = _SilentCommand(
+      startMarker: startMarker,
+      endMarker: endMarker,
+    );
+    _silentCommand = silent;
+    silent.completer = Completer<String?>();
+    _silentTimer = Timer(timeout, _cancelSilent);
+    try {
+      // Split the marker in the printed command so the shell's own echo of
+      // the command line does not contain the full marker by accident.
+      write(
+        "printf '\\n%s%s\\n' '$startPrefix' '$suffix'; "
+        "{ $command ; } ; "
+        "printf '\\n%s%s\\n' '$endPrefix' '$suffix'\r",
+      );
+    } catch (_) {
+      _cancelSilent();
+    }
+    return silent.completer.future;
+  }
+
+  void _handlePtyOutput(String data) {
+    final silent = _silentCommand;
+    if (silent != null) {
+      silent.buffer.write(data);
+      final text = silent.buffer.toString();
+      final endIndex = text.lastIndexOf(silent.endMarker);
+      if (endIndex == -1) return;
+      final startIndex = text.lastIndexOf(silent.startMarker, endIndex);
+      final payload = (startIndex != -1 && startIndex < endIndex)
+          ? text
+                .substring(startIndex + silent.startMarker.length, endIndex)
+                .trim()
+          : '';
+      final trailing = text.substring(endIndex + silent.endMarker.length);
+      _finishSilent(payload, trailing: trailing);
+      return;
+    }
+
+    final clean = data.replaceAll(_silentMarkerPattern, '');
+    if (clean.isNotEmpty) terminal.write(clean);
+    _scheduleCwdRefresh();
+  }
+
+  void _finishSilent(String? result, {String? trailing}) {
+    final silent = _silentCommand;
+    if (silent == null) return;
+    _silentCommand = null;
+    _silentTimer?.cancel();
+    _silentTimer = null;
+    if (!silent.completer.isCompleted) silent.completer.complete(result);
+    if (trailing != null && trailing.isNotEmpty) terminal.write(trailing);
+  }
+
+  void _cancelSilent() {
+    _finishSilent(null);
   }
 
   Future<String?> _readProcessCwd(int pid) async {
@@ -378,6 +574,8 @@ class TerminalController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelSilent();
+    _silentTimer?.cancel();
     _cwdDebounce?.cancel();
     _outputSub?.cancel();
     _outputSub = null;
@@ -389,6 +587,22 @@ class TerminalController extends ChangeNotifier {
     terminal.dispose();
     super.dispose();
   }
+}
+
+class ShellDirectoryEntry {
+  const ShellDirectoryEntry({required this.name, required this.isDirectory});
+
+  final String name;
+  final bool isDirectory;
+}
+
+class _SilentCommand {
+  _SilentCommand({required this.startMarker, required this.endMarker});
+
+  final String startMarker;
+  final String endMarker;
+  final StringBuffer buffer = StringBuffer();
+  late Completer<String?> completer;
 }
 
 /// Builds the exact line typed into the shell for [script].
