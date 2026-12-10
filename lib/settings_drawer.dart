@@ -280,12 +280,7 @@ class _InterfaceTab extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: Space.gap),
-              OutlinedButton.icon(
-                onPressed: onImport,
-                icon: const Icon(Icons.file_open_rounded, size: IconSize.base),
-                label: const Text('IMPORTAR TEMA'),
-                style: _outlinedButtonStyle(context),
-              ),
+              _DialogButton(label: 'IMPORTAR', onTap: onImport),
             ],
           ),
           if (error != null) ...[
@@ -425,24 +420,6 @@ class _ColorDot extends StatelessWidget {
       ),
     );
   }
-}
-
-ButtonStyle _outlinedButtonStyle(BuildContext context) {
-  return OutlinedButton.styleFrom(
-    foregroundColor: context.appColors.text,
-    side: BorderSide(color: context.appColors.line),
-    minimumSize: const Size(0, 48),
-    padding: const EdgeInsets.symmetric(horizontal: Space.pad),
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(Corner.radius),
-    ),
-    textStyle: const TextStyle(
-      fontSize: Type.base,
-      fontWeight: FontWeight.w500,
-    ),
-  ).copyWith(
-    mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-  );
 }
 
 class _TerminalTab extends StatefulWidget {
