@@ -438,21 +438,27 @@ class _TerminalTab extends StatefulWidget {
 }
 
 class _TerminalTabState extends State<_TerminalTab> {
+  static const Set<String> _bundledFonts = {
+    'JetBrains Mono',
+    'Fira Code',
+    'IBM Plex Mono',
+  };
+
   List<String> get _fontOptions {
-    const curated = <String>[
+    const bundled = <String>['JetBrains Mono', 'Fira Code', 'IBM Plex Mono'];
+    const system = <String>[
       'monospace',
       'DejaVu Sans Mono',
       'Liberation Mono',
       'Ubuntu Mono',
-      'JetBrains Mono',
-      'Fira Code',
       'Cascadia Mono',
       'Menlo',
       'Consolas',
     ];
+    final options = <String>[...bundled, ...system];
     final current = widget.terminal.fontFamily;
-    if (!curated.contains(current)) return [current, ...curated];
-    return curated;
+    if (!options.contains(current)) return [current, ...options];
+    return options;
   }
 
   @override
@@ -503,7 +509,12 @@ class _TerminalTabState extends State<_TerminalTab> {
             value: terminal.fontFamily,
             items: [
               for (final family in _fontOptions)
-                _SelectOption(value: family, label: family),
+                _SelectOption(
+                  value: family,
+                  label: _bundledFonts.contains(family)
+                      ? '$family (embutida)'
+                      : family,
+                ),
             ],
             onChanged: (value) =>
                 widget.onChanged(widget.terminal.copyWith(fontFamily: value)),

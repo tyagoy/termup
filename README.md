@@ -90,6 +90,7 @@ lib/
   terminal_themes.dart    # presets de cores do terminal
   cli.dart                # pastas iniciais recebidas pela linha de comando
 assets/themes/            # temas predefinidos Escuro e Claro (JSON)
+assets/fonts/             # fontes de terminal embutidas + licenças OFL
 linux/nautilus-python/termup.py # extensão "Abrir no TermUp" do Nautilus
 tool/install_linux.sh     # instala bundle, ícone, .desktop e extensão
 example_scripts/          # scripts de exemplo para cadastrar
@@ -278,6 +279,18 @@ As configurações ficam em:
 Elas são carregadas na inicialização e salvas ao clicar em **APLICAR**. Cores e
 fonte do terminal são aplicadas na hora. A troca de shell vale para novas abas;
 use **REINICIAR** no menu do terminal para aplicar o shell novo na aba atual.
+
+### Fontes do terminal
+
+O app inclui três fontes monoespaçadas com licença SIL OFL, sem depender do
+sistema:
+
+- **JetBrains Mono**
+- **Fira Code**
+- **IBM Plex Mono**
+
+Elas aparecem no seletor de fonte com o sufixo **(embutida)** e são carregadas
+do bundle do app. As licenças completas ficam em `assets/fonts/licenses/`.
 
 ### Temas da interface (JSON)
 

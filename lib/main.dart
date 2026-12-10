@@ -612,6 +612,9 @@ class _TerminalPageState extends State<TerminalPage> {
                               height: 1.15,
                               fontFamily: terminalSettings.fontFamily,
                               fontFamilyFallback: const [
+                                'JetBrains Mono',
+                                'Fira Code',
+                                'IBM Plex Mono',
                                 'DejaVu Sans Mono',
                                 'Menlo',
                                 'Consolas',
