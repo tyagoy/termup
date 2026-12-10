@@ -219,9 +219,15 @@ caminho exibidos são os do host remoto. O rótulo da aba e o título da janela
 também são atualizados com o `pwd` remoto ao abrir o drawer ou aplicar um
 caminho.
 
-Nesse modo, o botão **⋯** de propriedades fica oculto: renomear, permissões e
-exclusão continuam disponíveis apenas para arquivos locais. O shell remoto
-precisa ser compatível com comandos POSIX (`pwd`, `printf`, `[`, globs).
+O modal **Propriedades** também funciona no host remoto:
+
+- metadados via `stat` (GNU no Linux e BSD no macOS);
+- renomear com `mv`;
+- permissões com `chmod`;
+- excluir arquivo com `rm -f` e pasta vazia com `rmdir`.
+
+O shell remoto precisa ser compatível com comandos POSIX (`pwd`, `printf`, `[`,
+`stat`, `mv`, `chmod`, `rm`, `rmdir`, globs).
 
 ## Contexto de execução (por script)
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -172,11 +173,14 @@ class _FilesDrawerState extends State<FilesDrawer> {
   bool get _canGoUp => p.dirname(_path) != _path;
 
   Future<void> _showDetails(_FileEntry entry) async {
-    if (_remote) return;
     await showDialog<void>(
       context: context,
       barrierColor: context.appColors.scrim,
-      builder: (_) => _FileDetailsDialog(entry: entry),
+      builder: (_) => _FileDetailsDialog(
+        entry: entry,
+        controller: widget.controller,
+        remote: _remote,
+      ),
     );
     if (mounted) _load();
   }
@@ -291,7 +295,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
         return _FileRow(
           entry: entry,
           onTap: entry.isDirectory ? () => _openFolder(entry.path) : null,
-          onMore: _remote ? null : () => _showDetails(entry),
+          onMore: () => _showDetails(entry),
         );
       },
     );
@@ -466,9 +470,15 @@ String _formatDate(DateTime value) {
 }
 
 class _FileDetailsDialog extends StatefulWidget {
-  const _FileDetailsDialog({required this.entry});
+  const _FileDetailsDialog({
+    required this.entry,
+    required this.controller,
+    required this.remote,
+  });
 
   final _FileEntry entry;
+  final TerminalController controller;
+  final bool remote;
 
   @override
   State<_FileDetailsDialog> createState() => _FileDetailsDialogState();
@@ -479,7 +489,8 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
     text: widget.entry.name,
   );
   late List<bool> _permissions;
-  FileStat? _stat;
+  _FileMetadata? _metadata;
+  bool _loadingMetadata = false;
   bool _saving = false;
   String? _error;
 
@@ -496,17 +507,52 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
   }
 
   void _readMetadata() {
+    if (widget.remote) {
+      _loadingMetadata = true;
+      unawaited(_readRemoteMetadata());
+      return;
+    }
     try {
       final stat = FileStat.statSync(widget.entry.path);
-      _stat = stat;
-      _permissions = [
-        for (final bit in _permissionBits) (stat.mode & bit) != 0,
-      ];
+      _metadata = _FileMetadata(
+        size: stat.size,
+        modified: stat.modified,
+        mode: stat.mode,
+      );
+      _setPermissionsFromMode(stat.mode);
     } catch (_) {
-      _stat = null;
+      _metadata = null;
       _permissions = List<bool>.filled(9, false);
       _error = 'Não foi possível ler os metadados.';
     }
+  }
+
+  Future<void> _readRemoteMetadata() async {
+    final info = await widget.controller.statShellPath(widget.entry.path);
+    if (!mounted) return;
+    if (info == null) {
+      setState(() {
+        _loadingMetadata = false;
+        _metadata = null;
+        _permissions = List<bool>.filled(9, false);
+        _error = 'Não foi possível ler os metadados remotos.';
+      });
+      return;
+    }
+    setState(() {
+      _loadingMetadata = false;
+      _metadata = _FileMetadata(
+        size: info.size,
+        modified: info.modified,
+        mode: info.mode,
+      );
+      _setPermissionsFromMode(info.mode);
+      _error = null;
+    });
+  }
+
+  void _setPermissionsFromMode(int mode) {
+    _permissions = [for (final bit in _permissionBits) (mode & bit) != 0];
   }
 
   int get _selectedPermissions {
@@ -518,26 +564,26 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
   }
 
   int get _fullMode {
-    final special = (_stat?.mode ?? 0) & 0xE00;
+    final special = (_metadata?.mode ?? 0) & 0xE00;
     return special | _selectedPermissions;
   }
 
   String get _sizeLabel {
-    final stat = _stat;
-    if (stat == null) return '—';
+    final metadata = _metadata;
+    if (metadata == null) return '—';
     if (widget.entry.isDirectory) return '—';
-    return _formatSize(stat.size);
+    return _formatSize(metadata.size);
   }
 
   String get _modifiedLabel {
-    final stat = _stat;
-    return stat == null ? '—' : _formatDate(stat.modified);
+    final metadata = _metadata;
+    return metadata == null ? '—' : _formatDate(metadata.modified);
   }
 
   String get _permissionLabel {
-    final stat = _stat;
-    if (stat == null || Platform.isWindows) return '—';
-    return '${_permissionString(stat.mode)} · ${_octalMode(stat.mode)}';
+    final metadata = _metadata;
+    if (metadata == null || Platform.isWindows) return '—';
+    return '${_permissionString(metadata.mode)} · ${_octalMode(metadata.mode)}';
   }
 
   void _fail(String message) {
@@ -560,8 +606,11 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
     final newPath = p.join(p.dirname(widget.entry.path), name);
     final renamed = name != widget.entry.name;
     if (renamed) {
-      final existing = await FileSystemEntity.type(newPath);
-      if (existing != FileSystemEntityType.notFound) {
+      final exists = widget.remote
+          ? await widget.controller.shellPathExists(newPath)
+          : await FileSystemEntity.type(newPath) !=
+                FileSystemEntityType.notFound;
+      if (exists) {
         return _fail('Já existe um item com esse nome.');
       }
     }
@@ -572,22 +621,39 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
     });
 
     try {
-      if (!Platform.isWindows && _stat != null) {
-        final result = await Process.run('chmod', [
-          _octalMode(_fullMode),
-          widget.entry.path,
-        ]);
-        if (result.exitCode != 0) {
-          final message = result.stderr.toString().trim();
-          throw Exception(message.isEmpty ? 'chmod falhou' : message);
+      if (widget.remote) {
+        if (_metadata != null &&
+            !await widget.controller.chmodShellPath(
+              widget.entry.path,
+              _fullMode,
+            )) {
+          throw Exception('chmod falhou');
         }
-      }
+        if (renamed &&
+            !await widget.controller.renameShellPath(
+              widget.entry.path,
+              newPath,
+            )) {
+          throw Exception('mv falhou');
+        }
+      } else {
+        if (!Platform.isWindows && _metadata != null) {
+          final result = await Process.run('chmod', [
+            _octalMode(_fullMode),
+            widget.entry.path,
+          ]);
+          if (result.exitCode != 0) {
+            final message = result.stderr.toString().trim();
+            throw Exception(message.isEmpty ? 'chmod falhou' : message);
+          }
+        }
 
-      if (renamed) {
-        if (widget.entry.isDirectory) {
-          await Directory(widget.entry.path).rename(newPath);
-        } else {
-          await File(widget.entry.path).rename(newPath);
+        if (renamed) {
+          if (widget.entry.isDirectory) {
+            await Directory(widget.entry.path).rename(newPath);
+          } else {
+            await File(widget.entry.path).rename(newPath);
+          }
         }
       }
 
@@ -616,7 +682,14 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
     });
 
     try {
-      if (widget.entry.isDirectory) {
+      if (widget.remote) {
+        if (!await widget.controller.deleteShellPath(
+          widget.entry.path,
+          isDirectory: widget.entry.isDirectory,
+        )) {
+          throw Exception('rm falhou');
+        }
+      } else if (widget.entry.isDirectory) {
         await Directory(widget.entry.path).delete();
       } else {
         await File(widget.entry.path).delete();
@@ -761,8 +834,12 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
                   const SizedBox(width: Space.gap),
                   Expanded(
                     child: _FilesDialogButton(
-                      label: _saving ? 'SALVANDO' : 'SALVAR',
-                      onTap: _saving ? null : _save,
+                      label: _loadingMetadata
+                          ? 'CARREGANDO'
+                          : _saving
+                          ? 'SALVANDO'
+                          : 'SALVAR',
+                      onTap: _saving || _loadingMetadata ? null : _save,
                     ),
                   ),
                 ],
@@ -804,7 +881,26 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
       );
     }
 
-    if (_stat == null) {
+    if (_loadingMetadata) {
+      return Container(
+        padding: const EdgeInsets.all(Space.pad),
+        decoration: BoxDecoration(
+          color: context.appColors.surface,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          border: Border.all(color: context.appColors.line),
+        ),
+        child: Text(
+          'Carregando permissões...',
+          style: TextStyle(
+            fontSize: Type.base,
+            height: 1.4,
+            color: context.appColors.muted,
+          ),
+        ),
+      );
+    }
+
+    if (_metadata == null) {
       return Container(
         padding: const EdgeInsets.all(Space.pad),
         decoration: BoxDecoration(
@@ -1174,4 +1270,16 @@ class _FilesDialogButton extends StatelessWidget {
       child: Text(label),
     );
   }
+}
+
+class _FileMetadata {
+  const _FileMetadata({
+    required this.size,
+    required this.modified,
+    required this.mode,
+  });
+
+  final int size;
+  final DateTime modified;
+  final int mode;
 }

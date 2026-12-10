@@ -276,6 +276,63 @@ class TerminalController extends ChangeNotifier {
     return entries;
   }
 
+  /// Reads metadata for [path] inside the shell using GNU or BSD stat.
+  Future<ShellFileInfo?> statShellPath(String path) async {
+    const script =
+        'if stat -c "%F|%s|%Y|%a" "\$1" >/dev/null 2>&1; then '
+        'stat -c "%F|%s|%Y|%a" "\$1"; '
+        'else '
+        'stat -f "%HT|%z|%m|%Lp" "\$1"; '
+        'fi';
+    final output = await runShellCommand(
+      "sh -c '$script' sh ${_quotePosix(path)}",
+    );
+    if (output == null) return null;
+    final parts = output.trim().split('|');
+    if (parts.length < 4) return null;
+    final size = int.tryParse(parts[1].trim());
+    final modified = int.tryParse(parts[2].trim());
+    final mode = int.tryParse(parts[3].trim(), radix: 8);
+    if (size == null || modified == null || mode == null) return null;
+    return ShellFileInfo(
+      size: size,
+      modified: DateTime.fromMillisecondsSinceEpoch(modified * 1000),
+      mode: mode,
+      isDirectory: parts[0].toLowerCase().contains('directory'),
+    );
+  }
+
+  Future<bool> shellPathExists(String path) async {
+    const script = 'if [ -e "\$1" ]; then printf 1; fi';
+    final output = await runShellCommand(
+      "sh -c '$script' sh ${_quotePosix(path)}",
+    );
+    return output?.trim() == '1';
+  }
+
+  Future<bool> renameShellPath(String oldPath, String newPath) {
+    return _runShellOperation(
+      'mv ${_quotePosix(oldPath)} ${_quotePosix(newPath)}',
+    );
+  }
+
+  Future<bool> chmodShellPath(String path, int mode) {
+    final octal = (mode & 0xFFF).toRadixString(8).padLeft(3, '0');
+    return _runShellOperation('chmod $octal ${_quotePosix(path)}');
+  }
+
+  Future<bool> deleteShellPath(String path, {required bool isDirectory}) {
+    final command = isDirectory ? 'rmdir' : 'rm -f';
+    return _runShellOperation('$command ${_quotePosix(path)}');
+  }
+
+  Future<bool> _runShellOperation(String operation) async {
+    final output = await runShellCommand(
+      "$operation && printf '__TERMUP_OP_OK__'",
+    );
+    return output != null && output.contains('__TERMUP_OP_OK__');
+  }
+
   /// Runs [command] inside the shell without leaving its output in the
   /// terminal view. Used for file listing and cwd queries over SSH.
   Future<String?> runShellCommand(
@@ -596,6 +653,20 @@ class ShellDirectoryEntry {
   const ShellDirectoryEntry({required this.name, required this.isDirectory});
 
   final String name;
+  final bool isDirectory;
+}
+
+class ShellFileInfo {
+  const ShellFileInfo({
+    required this.size,
+    required this.modified,
+    required this.mode,
+    required this.isDirectory,
+  });
+
+  final int size;
+  final DateTime modified;
+  final int mode;
   final bool isDirectory;
 }
 
