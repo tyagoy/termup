@@ -11,6 +11,7 @@ import 'package:xterm3/xterm.dart' as xterm;
 import 'cli.dart';
 import 'interface_theme.dart';
 import 'files_drawer.dart';
+import 'git_drawer.dart';
 import 'script_drawer.dart';
 import 'search_dialog.dart';
 import 'script_store.dart';
@@ -125,7 +126,7 @@ class _TerminalTab {
   final TerminalController controller;
 }
 
-enum _DrawerKind { scripts, files, options }
+enum _DrawerKind { scripts, files, git, options }
 
 class _TerminalPageState extends State<TerminalPage> {
   final FocusNode _terminalFocus = FocusNode(debugLabel: 'terminal');
@@ -341,7 +342,7 @@ class _TerminalPageState extends State<TerminalPage> {
     final hasSelection = selection != null;
 
     const menuWidth = 240.0;
-    const menuHeight = 10 * 48.0 + 2 + 16;
+    const menuHeight = 11 * 48.0 + 2 + 16;
     final media = MediaQuery.sizeOf(context);
     final left = math.max(
       Space.gap,
@@ -427,6 +428,8 @@ class _TerminalPageState extends State<TerminalPage> {
         _toggleDrawer(_DrawerKind.scripts);
       case 'files':
         _toggleDrawer(_DrawerKind.files);
+      case 'git':
+        _toggleDrawer(_DrawerKind.git);
       case 'restart':
         unawaited(_controller.restart());
         _terminalFocus.requestFocus();
@@ -682,6 +685,10 @@ class _TerminalPageState extends State<TerminalPage> {
                                     visible: _drawerOpen,
                                     onApplyPath: _applyPathToShell,
                                   ),
+                                  _DrawerKind.git => GitDrawer(
+                                    controller: controller,
+                                    visible: _drawerOpen,
+                                  ),
                                   _DrawerKind.options => OptionsDrawer(
                                     initial: _settings,
                                     themes: widget.interfaceThemes,
@@ -907,6 +914,11 @@ class _TerminalMenu extends StatelessWidget {
               icon: Icons.folder_outlined,
               label: 'ARQUIVOS',
               onTap: () => onAction('files'),
+            ),
+            _MenuAction(
+              icon: Icons.account_tree_outlined,
+              label: 'GIT',
+              onTap: () => onAction('git'),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
             _MenuAction(

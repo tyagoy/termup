@@ -1,0 +1,1039 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import 'interface_theme.dart';
+import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'terminal_controller.dart';
+
+class GitDrawer extends StatefulWidget {
+  const GitDrawer({super.key, required this.controller, required this.visible});
+
+  final TerminalController controller;
+  final bool visible;
+
+  @override
+  State<GitDrawer> createState() => _GitDrawerState();
+}
+
+class _GitDrawerState extends State<GitDrawer> {
+  static const _exitMarker = '__TERMUP_GIT_EXIT__';
+
+  String _path = '';
+  String? _root;
+  List<_GitBranch> _branches = const [];
+  List<_GitChange> _changes = const [];
+  bool _loading = true;
+  bool _remote = false;
+  String? _message;
+  int _requestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _path = widget.controller.currentDirectory;
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant GitDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final opened = !oldWidget.visible && widget.visible;
+    final controllerChanged = oldWidget.controller != widget.controller;
+    final pathChanged =
+        widget.visible && _path != widget.controller.currentDirectory;
+    if (opened || controllerChanged || pathChanged) {
+      _path = widget.controller.currentDirectory;
+      _load();
+    }
+  }
+
+  /// Runs Git locally, or through the active shell when the session is remote.
+  ///
+  /// Remote output merges stderr into stdout, so the command appends an exit
+  /// marker to recover the exit status without relying on dart:io.
+  Future<_GitResult> _git(
+    List<String> args, {
+    String? directory,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final dir = directory ?? _path;
+
+    if (!_remote) {
+      try {
+        final result = await Process.run('git', ['-C', dir, ...args]);
+        return _GitResult(
+          result.exitCode,
+          result.stdout.toString(),
+          result.stderr.toString(),
+        );
+      } catch (_) {
+        return const _GitResult(127, '', '');
+      }
+    }
+
+    if (!widget.controller.isRunning) return const _GitResult(125, '', '');
+
+    final quoted = args.map(_shellQuote).join(' ');
+    // Wrap in `sh -c` so it works regardless of the interactive shell
+    // (bash, zsh, fish, ...), while `$1` carries the directory untouched.
+    final script =
+        'cd -- "\$1" && GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 git $quoted ; '
+        "printf '\\n$_exitMarker%s\\n' \$?";
+    final command = 'sh -c ${_shellQuote(script)} sh ${_shellQuote(dir)}';
+    final output = await widget.controller.runShellCommand(
+      command,
+      hideTrailingPrompt: true,
+      timeout: timeout,
+    );
+    if (output == null) return const _GitResult(125, '', '');
+
+    final markerIndex = output.lastIndexOf(_exitMarker);
+    if (markerIndex == -1) {
+      return _GitResult(125, output.trimRight(), '');
+    }
+    final code =
+        int.tryParse(
+          output.substring(markerIndex + _exitMarker.length).trim(),
+        ) ??
+        125;
+    return _GitResult(code, output.substring(0, markerIndex).trimRight(), '');
+  }
+
+  Future<void> _load() async {
+    final id = ++_requestId;
+    setState(() {
+      _loading = true;
+      _message = null;
+      _root = null;
+      _branches = const [];
+      _changes = const [];
+    });
+
+    try {
+      final remote = await widget.controller.isRemoteShell(force: true);
+      if (!mounted || id != _requestId) return;
+      _remote = remote;
+
+      if (remote) {
+        await widget.controller.resolveCurrentDirectoryFromShell();
+        if (!mounted || id != _requestId) return;
+      }
+
+      final path = widget.controller.currentDirectory;
+      if (path.isNotEmpty) _path = path;
+
+      final rootResult = await _git(['rev-parse', '--show-toplevel']);
+      if (!mounted || id != _requestId) return;
+      if (rootResult.exitCode != 0) {
+        final details = '${rootResult.stdout}\n${rootResult.stderr}'
+            .toLowerCase();
+        final missing =
+            rootResult.exitCode == 127 ||
+            details.contains('not found') ||
+            details.contains('não encontrado');
+        setState(() {
+          _loading = false;
+          _message = missing
+              ? 'O Git não está instalado ou não está no PATH desta sessão.'
+              : 'A pasta atual não é um repositório Git.';
+        });
+        return;
+      }
+
+      final root = rootResult.stdout
+          .split('\n')
+          .map((line) => line.trim())
+          .lastWhere((line) => line.isNotEmpty, orElse: () => '');
+      if (root.isEmpty) {
+        setState(() {
+          _loading = false;
+          _message = 'A pasta atual não é um repositório Git.';
+        });
+        return;
+      }
+
+      final results = await Future.wait([
+        _git([
+          'branch',
+          '--sort=refname',
+          '--format=%(refname:short)%09%(HEAD)%09%(upstream:short)',
+        ], directory: root),
+        _git([
+          'status',
+          '--porcelain=v1',
+          '--untracked-files=all',
+        ], directory: root),
+      ]);
+
+      if (!mounted || id != _requestId) return;
+      if (results[0].exitCode != 0 || results[1].exitCode != 0) {
+        setState(() {
+          _loading = false;
+          _message = 'Não foi possível consultar o repositório Git.';
+        });
+        return;
+      }
+
+      setState(() {
+        _root = root;
+        _branches = _parseBranches(results[0].stdout);
+        _changes = _parseChanges(results[1].stdout);
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || id != _requestId) return;
+      setState(() {
+        _loading = false;
+        _message = 'Não foi possível executar o Git.';
+      });
+    }
+  }
+
+  List<_GitBranch> _parseBranches(String output) {
+    final branches = <_GitBranch>[];
+    for (final raw in output.split('\n')) {
+      final line = raw.trimRight();
+      if (line.isEmpty) continue;
+      final fields = line.split('\t');
+      final name = fields.first.trim();
+      if (name.isEmpty) continue;
+      branches.add(
+        _GitBranch(
+          name: name,
+          isCurrent: fields.length > 1 && fields[1] == '*',
+          upstream: fields.length > 2 ? fields[2].trim() : '',
+        ),
+      );
+    }
+    return branches;
+  }
+
+  List<_GitChange> _parseChanges(String output) {
+    final changes = <_GitChange>[];
+    for (final raw in output.split('\n')) {
+      final line = raw.trimRight();
+      if (line.length < 4) continue;
+      changes.add(
+        _GitChange(code: line.substring(0, 2), path: line.substring(3)),
+      );
+    }
+    return changes;
+  }
+
+  Future<void> _showBranch(_GitBranch branch) async {
+    final root = _root;
+    if (root == null) return;
+
+    final metadata = await _readBranchMetadata(root, branch);
+    if (!mounted) return;
+
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _BranchDetailsDialog(
+        branch: branch,
+        metadata: metadata,
+        onDelete: () => _deleteBranch(branch),
+      ),
+    );
+    if (deleted == true && mounted) _load();
+  }
+
+  Future<String?> _deleteBranch(_GitBranch branch) async {
+    final root = _root;
+    if (root == null) return 'Repositório indisponível.';
+    final result = await _git(['branch', '-d', branch.name], directory: root);
+    if (result.exitCode == 0) return null;
+    final message = result.stderr.trim().isNotEmpty
+        ? result.stderr.trim()
+        : result.stdout.trim();
+    return message.isEmpty ? 'Não foi possível excluir a branch.' : message;
+  }
+
+  Future<_BranchMetadata?> _readBranchMetadata(
+    String root,
+    _GitBranch branch,
+  ) async {
+    try {
+      final showResult = await _git([
+        'show',
+        '-s',
+        '--format=%H%x09%an%x09%ad%x09%s',
+        '--date=iso-strict',
+        branch.name,
+      ], directory: root);
+      if (showResult.exitCode != 0) return null;
+      final fields = showResult.stdout.trim().split('\t');
+      if (fields.length < 4) return null;
+
+      var ahead = 0;
+      var behind = 0;
+      if (branch.upstream.isNotEmpty) {
+        final countResult = await _git([
+          'rev-list',
+          '--left-right',
+          '--count',
+          '${branch.upstream}...${branch.name}',
+        ], directory: root);
+        if (countResult.exitCode == 0) {
+          final values = countResult.stdout.trim().split(RegExp(r'\s+'));
+          if (values.length >= 2) {
+            behind = int.tryParse(values[0]) ?? 0;
+            ahead = int.tryParse(values[1]) ?? 0;
+          }
+        }
+      }
+
+      return _BranchMetadata(
+        hash: fields[0],
+        author: fields[1],
+        date: fields[2],
+        subject: fields[3],
+        ahead: ahead,
+        behind: behind,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final header = Material(
+      color: context.appColors.surface,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          Space.pad,
+          Space.gap,
+          Space.gap,
+          Space.gap,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.appColors.line)),
+        ),
+        child: Row(
+          children: [
+            Text(
+              'Git',
+              style: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
+                color: context.appColors.text,
+              ),
+            ),
+            const Spacer(),
+            _GitIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: 'Atualizar',
+              onTap: _load,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (_loading) {
+      return Material(
+        color: context.appColors.panel,
+        elevation: 24,
+        shadowColor: Colors.black,
+        child: Column(
+          children: [
+            header,
+            const Expanded(
+              child: Center(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_message != null) {
+      return Material(
+        color: context.appColors.panel,
+        elevation: 24,
+        shadowColor: Colors.black,
+        child: Column(
+          children: [
+            header,
+            Expanded(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.pad),
+                  child: Text(
+                    _message!,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      height: 1.5,
+                      color: context.appColors.muted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Material(
+      color: context.appColors.panel,
+      elevation: 24,
+      shadowColor: Colors.black,
+      child: DefaultTabController(
+        length: 2,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            TabBar(
+              indicatorColor: context.appColors.accent,
+              indicatorWeight: 2,
+              indicatorSize: TabBarIndicatorSize.tab,
+              labelColor: context.appColors.text,
+              unselectedLabelColor: context.appColors.muted,
+              dividerColor: context.appColors.line,
+              labelStyle: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
+              ),
+              unselectedLabelStyle: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w500,
+              ),
+              tabs: const [
+                Tab(text: 'Branches'),
+                Tab(text: 'Stage'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(children: [_branchesView(), _stageView()]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _branchesView() {
+    if (_branches.isEmpty) {
+      return Center(
+        child: Text(
+          'Nenhuma branch',
+          style: TextStyle(fontSize: Type.base, color: context.appColors.muted),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: Space.gap),
+      itemCount: _branches.length,
+      separatorBuilder: (_, _) =>
+          Divider(height: 1, thickness: 1, color: context.appColors.line),
+      itemBuilder: (context, index) {
+        final branch = _branches[index];
+        return _GitBranchRow(
+          branch: branch,
+          onTap: () => _showBranch(branch),
+          onMore: () => _showBranch(branch),
+        );
+      },
+    );
+  }
+
+  Widget _stageView() {
+    if (_changes.isEmpty) {
+      return Center(
+        child: Text(
+          'Nenhuma alteração',
+          style: TextStyle(fontSize: Type.base, color: context.appColors.muted),
+        ),
+      );
+    }
+
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(vertical: Space.gap),
+      itemCount: _changes.length,
+      separatorBuilder: (_, _) =>
+          Divider(height: 1, thickness: 1, color: context.appColors.line),
+      itemBuilder: (context, index) => _GitChangeRow(change: _changes[index]),
+    );
+  }
+}
+
+class _GitBranch {
+  const _GitBranch({
+    required this.name,
+    required this.isCurrent,
+    required this.upstream,
+  });
+
+  final String name;
+  final bool isCurrent;
+  final String upstream;
+}
+
+class _GitChange {
+  const _GitChange({required this.code, required this.path});
+
+  final String code;
+  final String path;
+}
+
+class _GitResult {
+  const _GitResult(this.exitCode, this.stdout, this.stderr);
+
+  final int exitCode;
+  final String stdout;
+  final String stderr;
+}
+
+/// Single-quotes [value] for a POSIX shell, escaping embedded quotes.
+String _shellQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";
+
+class _BranchMetadata {
+  const _BranchMetadata({
+    required this.hash,
+    required this.author,
+    required this.date,
+    required this.subject,
+    required this.ahead,
+    required this.behind,
+  });
+
+  final String hash;
+  final String author;
+  final String date;
+  final String subject;
+  final int ahead;
+  final int behind;
+}
+
+class _GitBranchRow extends StatelessWidget {
+  const _GitBranchRow({
+    required this.branch,
+    required this.onTap,
+    required this.onMore,
+  });
+
+  final _GitBranch branch;
+  final VoidCallback onTap;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: Padding(
+        padding: const EdgeInsets.only(left: Space.gap),
+        child: Row(
+          children: [
+            Icon(
+              Icons.account_tree_outlined,
+              size: IconSize.base,
+              color: branch.isCurrent
+                  ? context.appColors.accent
+                  : context.appColors.muted,
+            ),
+            const SizedBox(width: Space.gap),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      branch.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        height: 1.2,
+                        fontFamily: Palette.mono,
+                        fontWeight: branch.isCurrent
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        color: branch.isCurrent
+                            ? context.appColors.text
+                            : context.appColors.text.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ),
+                  if (branch.upstream.isNotEmpty) ...[
+                    const SizedBox(width: Space.gap),
+                    Flexible(
+                      child: Text(
+                        branch.upstream,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          fontFamily: Palette.mono,
+                          color: context.appColors.muted,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Tooltip(
+              message: 'Detalhes',
+              child: InkWell(
+                onTap: onMore,
+                mouseCursor: SystemMouseCursors.click,
+                borderRadius: BorderRadius.circular(Corner.radius),
+                hoverColor: context.appColors.hover,
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.gap),
+                  child: Icon(
+                    Icons.more_horiz_rounded,
+                    size: IconSize.base,
+                    color: context.appColors.muted,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GitChangeRow extends StatelessWidget {
+  const _GitChangeRow({required this.change});
+
+  final _GitChange change;
+
+  Color _color(BuildContext context) {
+    final code = change.code.trim();
+    if (code == '??') return context.appColors.muted;
+    if (code.contains('D')) return context.appColors.danger;
+    if (code.contains('A')) return const Color(0xFF98C379);
+    if (code.contains('R')) return const Color(0xFFC678DD);
+    if (code.contains('M')) return const Color(0xFFE5C07B);
+    return context.appColors.accent;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _color(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.gap,
+        vertical: Space.gap,
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(Corner.radius),
+            ),
+            child: Text(
+              change.code.trim().isEmpty ? '?' : change.code,
+              style: TextStyle(
+                fontSize: Type.base,
+                fontFamily: Palette.mono,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.gap),
+          Expanded(
+            child: Text(
+              change.path,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: Type.base,
+                fontFamily: Palette.mono,
+                color: context.appColors.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BranchDetailsDialog extends StatefulWidget {
+  const _BranchDetailsDialog({
+    required this.branch,
+    required this.metadata,
+    required this.onDelete,
+  });
+
+  final _GitBranch branch;
+  final _BranchMetadata? metadata;
+  final Future<String?> Function() onDelete;
+
+  @override
+  State<_BranchDetailsDialog> createState() => _BranchDetailsDialogState();
+}
+
+class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
+  bool _deleting = false;
+  String? _error;
+
+  Future<void> _delete() async {
+    if (widget.branch.isCurrent || _deleting) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _ConfirmDeleteBranchDialog(branch: widget.branch.name),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+
+    try {
+      final error = await widget.onDelete();
+      if (!mounted) return;
+      if (error != null) {
+        setState(() {
+          _deleting = false;
+          _error = error;
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _deleting = false;
+        _error = 'Não foi possível excluir a branch.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final metadata = widget.metadata;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Branch',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _GitMetadataTable(
+                      rows: [
+                        ('Branch', widget.branch.name),
+                        ('Atual', widget.branch.isCurrent ? 'Sim' : 'Não'),
+                        (
+                          'Upstream',
+                          widget.branch.upstream.isEmpty
+                              ? '—'
+                              : widget.branch.upstream,
+                        ),
+                        if (metadata != null) ...[
+                          ('Último commit', metadata.hash),
+                          ('Autor', metadata.author),
+                          ('Data', _formatGitDate(metadata.date)),
+                          ('Assunto', metadata.subject),
+                          if (widget.branch.upstream.isNotEmpty)
+                            (
+                              'Ahead/Behind',
+                              '${metadata.ahead} à frente, ${metadata.behind} atrás',
+                            ),
+                        ],
+                      ],
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          height: 1.4,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'FECHAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
+                      onTap: widget.branch.isCurrent || _deleting
+                          ? null
+                          : _delete,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfirmDeleteBranchDialog extends StatelessWidget {
+  const _ConfirmDeleteBranchDialog({required this.branch});
+
+  final String branch;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Excluir Branch',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Remover a branch "$branch"? Ela só será removida se já estiver '
+                'mesclada.',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  height: 1.5,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(false),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'EXCLUIR',
+                      onTap: () => Navigator.of(context).pop(true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GitMetadataTable extends StatelessWidget {
+  const _GitMetadataTable({required this.rows});
+
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.appColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: Table(
+        columnWidths: const {0: FixedColumnWidth(140), 1: FlexColumnWidth()},
+        border: TableBorder(
+          horizontalInside: BorderSide(color: context.appColors.line),
+          verticalInside: BorderSide(color: context.appColors.line),
+        ),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          for (final row in rows)
+            TableRow(
+              children: [
+                _GitMetadataCell(row.$1, muted: true),
+                _GitMetadataCell(row.$2),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GitMetadataCell extends StatelessWidget {
+  const _GitMetadataCell(this.value, {this.muted = false});
+
+  final String value;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Text(
+        value,
+        style: TextStyle(
+          fontSize: Type.base,
+          height: 1.35,
+          fontFamily: Palette.mono,
+          color: muted ? context.appColors.muted : context.appColors.text,
+        ),
+      ),
+    );
+  }
+}
+
+String _formatGitDate(String raw) {
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) return raw;
+  final date = parsed.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${date.year}-${two(date.month)}-${two(date.day)} '
+      '${two(date.hour)}:${two(date.minute)}';
+}
+
+class _GitIconButton extends StatelessWidget {
+  const _GitIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        hoverColor: context.appColors.hover,
+        child: Padding(
+          padding: const EdgeInsets.all(Space.gap),
+          child: Icon(
+            icon,
+            size: IconSize.base,
+            color: context.appColors.muted,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GitDialogButton extends StatelessWidget {
+  const _GitDialogButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style:
+          OutlinedButton.styleFrom(
+            foregroundColor: context.appColors.text,
+            disabledForegroundColor: context.appColors.muted.withValues(
+              alpha: 0.35,
+            ),
+            side: BorderSide(color: context.appColors.line),
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Corner.radius),
+            ),
+            textStyle: const TextStyle(
+              fontSize: Type.base,
+              fontWeight: FontWeight.w500,
+            ),
+          ).copyWith(
+            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+          ),
+      child: Text(label),
+    );
+  }
+}
