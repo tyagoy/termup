@@ -724,57 +724,41 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
   }
 
   Widget _metadataCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(Space.pad),
-      decoration: BoxDecoration(
-        color: context.appColors.surface,
-        borderRadius: BorderRadius.circular(Corner.radius),
-        border: Border.all(color: context.appColors.line),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                widget.entry.isDirectory
-                    ? Icons.folder_outlined
-                    : Icons.insert_drive_file_outlined,
-                size: IconSize.base,
-                color: widget.entry.isDirectory
-                    ? context.appColors.accent
-                    : context.appColors.muted,
-              ),
-              const SizedBox(width: Space.gap),
-              Text(
-                _typeLabel,
-                style: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w600,
-                  color: context.appColors.text,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: Space.gap),
-          Text(
-            widget.entry.path,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: Type.base,
-              height: 1.35,
-              fontFamily: Palette.mono,
-              color: context.appColors.muted.withValues(alpha: 0.7),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Icon(
+              widget.entry.isDirectory
+                  ? Icons.folder_outlined
+                  : Icons.insert_drive_file_outlined,
+              size: IconSize.base,
+              color: widget.entry.isDirectory
+                  ? context.appColors.accent
+                  : context.appColors.muted,
             ),
-          ),
-          const SizedBox(height: Space.pad),
-          _DetailLine(label: 'Tipo', value: _typeLabel),
-          _DetailLine(label: 'Tamanho', value: _sizeLabel),
-          _DetailLine(label: 'Modificado', value: _modifiedLabel),
-          _DetailLine(label: 'Permissões', value: _permissionLabel),
-        ],
-      ),
+            const SizedBox(width: Space.gap),
+            Text(
+              _typeLabel,
+              style: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
+                color: context.appColors.text,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.gap),
+        _MetadataTable(
+          rows: [
+            ('Caminho', widget.entry.path),
+            ('Tamanho', _sizeLabel),
+            ('Modificado', _modifiedLabel),
+            ('Permissões', _permissionLabel),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1062,40 +1046,75 @@ class _DetailLabel extends StatelessWidget {
   }
 }
 
-class _DetailLine extends StatelessWidget {
-  const _DetailLine({required this.label, required this.value});
+class _MetadataTable extends StatelessWidget {
+  const _MetadataTable({required this.rows});
+
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.appColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: Table(
+        columnWidths: const {0: FixedColumnWidth(140), 1: FlexColumnWidth()},
+        border: TableBorder(
+          horizontalInside: BorderSide(color: context.appColors.line),
+          verticalInside: BorderSide(color: context.appColors.line),
+        ),
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: [
+          for (final row in rows)
+            TableRow(
+              children: [
+                _MetadataLabelCell(row.$1),
+                _MetadataValueCell(row.$2),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetadataLabelCell extends StatelessWidget {
+  const _MetadataLabelCell(this.label);
 
   final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: Type.base, color: context.appColors.muted),
+      ),
+    );
+  }
+}
+
+class _MetadataValueCell extends StatelessWidget {
+  const _MetadataValueCell(this.value);
+
   final String value;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: Type.base,
-                color: context.appColors.muted,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: Type.base,
-                fontFamily: Palette.mono,
-                color: context.appColors.text,
-              ),
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Text(
+        value,
+        style: TextStyle(
+          fontSize: Type.base,
+          height: 1.35,
+          fontFamily: Palette.mono,
+          color: context.appColors.text,
+        ),
       ),
     );
   }
