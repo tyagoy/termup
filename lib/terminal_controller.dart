@@ -39,6 +39,7 @@ class TerminalController extends ChangeNotifier {
   Timer? _skipPromptTimer;
   bool _suppressNextOutput = false;
   String? _lastPromptText;
+  bool _initialPromptSeen = false;
 
   static final RegExp _silentMarkerPattern = RegExp(
     r'__TERMUP_(?:START|END)_[A-Za-z0-9_]+__\r?\n?',
@@ -466,6 +467,8 @@ class TerminalController extends ChangeNotifier {
     }
 
     if (_suppressNextOutput) {
+      final cleaned = data.replaceAll(_silentMarkerPattern, '');
+      if (cleaned.trim().isEmpty) return;
       _suppressNextOutput = false;
       return;
     }
@@ -482,9 +485,7 @@ class TerminalController extends ChangeNotifier {
     _silentTimer = null;
     if (!silent.completer.isCompleted) silent.completer.complete(result);
     if (silent.hideTrailingPrompt) {
-      if (trailing == null || trailing.isEmpty) {
-        _suppressNextOutput = true;
-      }
+      _suppressNextOutput = true;
     } else if (trailing != null && trailing.isNotEmpty) {
       terminal.write(trailing);
     }
@@ -543,7 +544,13 @@ class TerminalController extends ChangeNotifier {
       return;
     }
     final prompt = _currentPromptText();
-    if (prompt == null || prompt == _lastPromptText) return;
+    if (prompt == null) return;
+    if (!_initialPromptSeen) {
+      _initialPromptSeen = true;
+      _lastPromptText = prompt;
+      return;
+    }
+    if (prompt == _lastPromptText) return;
     _lastPromptText = prompt;
 
     final output = await runShellCommand('pwd -P', hideTrailingPrompt: true);
