@@ -431,7 +431,7 @@ class _TerminalPageState extends State<TerminalPage> {
         unawaited(_controller.restart());
         _terminalFocus.requestFocus();
       case 'new':
-        _addTab();
+        _addTab(directory: _controller.currentDirectory);
       case 'options':
         _toggleDrawer(_DrawerKind.options);
       case 'close':

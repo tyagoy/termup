@@ -70,9 +70,10 @@ class TerminalController extends ChangeNotifier {
 
   Future<void> _spawn() async {
     final executable = _shellExecutable();
-    final workingDirectory = Directory(_currentDirectory).existsSync()
-        ? _currentDirectory
-        : defaultHomeDirectory();
+    if (!Directory(_currentDirectory).existsSync()) {
+      _currentDirectory = defaultHomeDirectory();
+    }
+    final workingDirectory = _currentDirectory;
 
     final Pty pty;
     try {

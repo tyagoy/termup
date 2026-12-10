@@ -168,7 +168,8 @@ A faixa no topo tem uma aba por shell, no estilo Material: abas compactas
 alinhadas à esquerda e indicador inferior na aba ativa, com altura de 40 px. O
 texto da aba mostra o **nome da pasta atual** do shell (o caminho completo
 aparece no tooltip), atualizado após cada comando. Novas abas são criadas pela
-opção **TERMINAL** do menu de contexto.
+opção **TERMINAL** do menu de contexto e começam no diretório atual da aba ativa
+(ou na home, se o caminho não existir localmente).
 
 Cada aba tem um **pty/shell independente**; clicar em uma aba alterna o terminal
 visível e mantém o buffer de cada shell. A aba ativa é fechada pela opção
