@@ -37,6 +37,10 @@ class TerminalController extends ChangeNotifier {
   DateTime _remoteCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _skipNextPromptRefresh = false;
   Timer? _skipPromptTimer;
+
+  /// Backs off prompt-based `pwd` queries after one times out, which usually
+  /// means an interactive program (REPL, pager, editor) holds the input.
+  DateTime _promptRefreshBlockedUntil = DateTime.fromMillisecondsSinceEpoch(0);
   bool _suppressNextOutput = false;
   String? _lastPromptText;
 
@@ -541,6 +545,7 @@ class TerminalController extends ChangeNotifier {
   /// scripts that change the shell state.
   Future<void> _refreshCwdFromPrompt() async {
     if (_disposed || _silentCommand != null) return;
+    if (DateTime.now().isBefore(_promptRefreshBlockedUntil)) return;
     if (!await isRemoteShell(force: true)) {
       await resolveCurrentDirectory();
       return;
@@ -563,27 +568,34 @@ class TerminalController extends ChangeNotifier {
       _skipNextPromptRefresh = false;
     });
 
-    final value = output?.trim();
+    if (output == null) {
+      // The query never reached a shell prompt. Do not keep typing into
+      // whatever program is in the foreground.
+      _promptRefreshBlockedUntil = DateTime.now().add(
+        const Duration(seconds: 20),
+      );
+      return;
+    }
+
+    final value = output.trim();
     if (_disposed) return;
-    if (value != null && value.isNotEmpty && value != _currentDirectory) {
+    if (value.isNotEmpty && value != _currentDirectory) {
       _currentDirectory = value;
       notifyListeners();
     }
   }
 
+  /// Best-effort shell prompt detection.
+  ///
+  /// REPLs also end lines with `>` or `#` (irb, rails console, node, psql), so
+  /// checking only the last character types `pwd` into those programs. This
+  /// accepts prompts that actually look like a shell prompt.
   String? _currentPromptText() {
     final buffer = terminal.buffer;
     for (var y = buffer.absoluteCursorY; y >= 0; y--) {
       final text = buffer.lines[y].getText().trimRight();
       if (text.isEmpty) continue;
-      final isPrompt =
-          text.endsWith('\$') ||
-          text.endsWith('%') ||
-          text.endsWith('#') ||
-          text.endsWith('>') ||
-          text.endsWith('❯') ||
-          text.endsWith('λ');
-      return isPrompt ? text : null;
+      return detectShellPrompt(text);
     }
     return null;
   }
@@ -813,6 +825,42 @@ class _SilentCommand {
   final bool hideTrailingPrompt;
   final StringBuffer buffer = StringBuffer();
   late Completer<String?> completer;
+}
+
+/// Returns [text] when it looks like a shell prompt, or `null` otherwise.
+///
+/// The cwd polling types `pwd` into the session, so REPL prompts
+/// (`1.9.3-p551 :001 >`, `db=#`, `>>>`) must not be mistaken for a shell.
+@visibleForTesting
+String? detectShellPrompt(String text) {
+  final line = text.trimRight();
+  if (line.isEmpty) return null;
+
+  final marker = line.substring(line.length - 1);
+  final stem = line.substring(0, line.length - 1).trimRight();
+
+  switch (marker) {
+    case r'$':
+    case '%':
+    case '❯':
+    case 'λ':
+      return line;
+    case '#':
+      // psql/mysql prompts: `db=#`, `(idle)=#`, `db-#`.
+      if (stem.endsWith('=') || stem.endsWith('-') || stem.endsWith('(')) {
+        return null;
+      }
+      return line;
+    case '>':
+      // Rails console/irb, node and python also end with `>`. Fish/zsh
+      // prompts do too, but usually carry host/path context.
+      if (stem.contains('@') || stem.contains('/') || stem.contains('~')) {
+        return line;
+      }
+      return null;
+    default:
+      return null;
+  }
 }
 
 /// Builds the exact line typed into the shell for [script].
