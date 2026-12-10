@@ -471,8 +471,6 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
     return special | _selectedPermissions;
   }
 
-  String get _typeLabel => widget.entry.isDirectory ? 'Pasta' : 'Arquivo';
-
   String get _sizeLabel {
     final stat = _stat;
     if (stat == null) return '—';
