@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:xterm3/xterm.dart' as xterm;
 
 import 'cli.dart';
+import 'interface_theme.dart';
 import 'files_drawer.dart';
 import 'script_drawer.dart';
 import 'search_dialog.dart';
@@ -23,10 +24,12 @@ Future<void> main(List<String> arguments) async {
   await windowManager.ensureInitialized();
   final settingsStore = SettingsStore();
   await settingsStore.load();
+  final interfaceThemes = await InterfaceThemeCatalog.load();
   runApp(
     TermupApp(
       initialDirectories: launchDirectories(arguments),
       settingsStore: settingsStore,
+      interfaceThemes: interfaceThemes,
     ),
   );
 }
@@ -36,42 +39,66 @@ class TermupApp extends StatelessWidget {
     super.key,
     this.initialDirectories = const [],
     required this.settingsStore,
+    required this.interfaceThemes,
   });
 
   final List<String> initialDirectories;
   final SettingsStore settingsStore;
+  final InterfaceThemeCatalog interfaceThemes;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Termup',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: Palette.bg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Palette.accent,
-          brightness: Brightness.dark,
-          surface: Palette.bg,
-        ),
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-        tooltipTheme: TooltipThemeData(
-          waitDuration: const Duration(milliseconds: 400),
-          padding: const EdgeInsets.all(Space.gap),
-          decoration: BoxDecoration(
-            color: Palette.hover,
-            borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(color: Palette.line),
+    return ListenableBuilder(
+      listenable: settingsStore,
+      builder: (context, _) {
+        final settings = settingsStore.settings;
+        final interfaceTheme = interfaceThemes.resolve(
+          settings.interface.themeId,
+          settings.interface.customTheme,
+        );
+        final colors = interfaceTheme.colors;
+        final brightness = colors.bg.computeLuminance() > 0.5
+            ? Brightness.light
+            : Brightness.dark;
+
+        return MaterialApp(
+          title: 'Termup',
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            useMaterial3: true,
+            brightness: brightness,
+            scaffoldBackgroundColor: colors.bg,
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: colors.accent,
+              brightness: brightness,
+              surface: colors.bg,
+            ),
+            extensions: [colors],
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            textSelectionTheme: TextSelectionThemeData(
+              cursorColor: colors.accent,
+              selectionColor: colors.accent.withValues(alpha: 0.25),
+              selectionHandleColor: colors.accent,
+            ),
+            tooltipTheme: TooltipThemeData(
+              waitDuration: const Duration(milliseconds: 400),
+              padding: const EdgeInsets.all(Space.gap),
+              decoration: BoxDecoration(
+                color: colors.hover,
+                borderRadius: BorderRadius.circular(Corner.radius),
+                border: Border.all(color: colors.line),
+              ),
+              textStyle: TextStyle(fontSize: Type.base, color: colors.text),
+            ),
           ),
-          textStyle: const TextStyle(fontSize: Type.base, color: Palette.text),
-        ),
-      ),
-      home: TerminalPage(
-        initialDirectories: initialDirectories,
-        settingsStore: settingsStore,
-      ),
+          home: TerminalPage(
+            initialDirectories: initialDirectories,
+            settingsStore: settingsStore,
+            interfaceThemes: interfaceThemes,
+          ),
+        );
+      },
     );
   }
 }
@@ -81,10 +108,12 @@ class TerminalPage extends StatefulWidget {
     super.key,
     this.initialDirectories = const [],
     required this.settingsStore,
+    required this.interfaceThemes,
   });
 
   final List<String> initialDirectories;
   final SettingsStore settingsStore;
+  final InterfaceThemeCatalog interfaceThemes;
 
   @override
   State<TerminalPage> createState() => _TerminalPageState();
@@ -409,7 +438,11 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 
   Future<void> _openOptions() async {
-    final updated = await showOptionsDialog(context, initial: _settings);
+    final updated = await showOptionsDialog(
+      context,
+      initial: _settings,
+      themes: widget.interfaceThemes,
+    );
     if (!mounted || updated == null) return;
     await _settingsStore.save(updated);
     if (!mounted) return;
@@ -509,7 +542,7 @@ class _TerminalPageState extends State<TerminalPage> {
     final shellDown = !controller.isRunning && controller.exitCode != null;
 
     return Scaffold(
-      backgroundColor: Palette.bg,
+      backgroundColor: context.appColors.bg,
       body: CallbackShortcuts(
         bindings: {
           SingleActivator(
@@ -657,12 +690,12 @@ class _TabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Palette.tabBar,
+      color: context.appColors.tabBar,
       child: Container(
         width: double.infinity,
         height: 40,
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Palette.line)),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.appColors.line)),
         ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -717,7 +750,9 @@ class _TabChipState extends State<_TabChip> {
       fontSize: Type.base,
       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
       fontFamily: Palette.mono,
-      color: active || _hover ? Palette.text : Palette.muted,
+      color: active || _hover
+          ? context.appColors.text
+          : context.appColors.muted,
     );
 
     final painter = TextPainter(
@@ -745,7 +780,7 @@ class _TabChipState extends State<_TabChip> {
                 onTap: widget.onTap,
                 onHover: (value) => setState(() => _hover = value),
                 mouseCursor: SystemMouseCursors.click,
-                hoverColor: Palette.tabHover,
+                hoverColor: context.appColors.tabHover,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.gap),
                   child: Center(
@@ -772,7 +807,7 @@ class _TabChipState extends State<_TabChip> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: Container(height: 4, color: Palette.accent),
+                child: Container(height: 4, color: context.appColors.accent),
               ),
           ],
         ),
@@ -795,12 +830,12 @@ class _TerminalMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Palette.surface,
+      color: context.appColors.surface,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: context.appColors.line),
       ),
       child: Container(
         width: 240,
@@ -830,7 +865,7 @@ class _TerminalMenu extends StatelessWidget {
               label: 'PESQUISAR',
               onTap: () => onAction('search'),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             _MenuAction(
               icon: Icons.bolt_rounded,
               label: 'SCRIPTS',
@@ -841,7 +876,7 @@ class _TerminalMenu extends StatelessWidget {
               label: 'ARQUIVOS',
               onTap: () => onAction('files'),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             _MenuAction(
               icon: Icons.restart_alt_rounded,
               label: 'REINICIAR',
@@ -886,14 +921,14 @@ class _MenuAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = enabled
-        ? Palette.text
-        : Palette.muted.withValues(alpha: 0.35);
+        ? context.appColors.text
+        : context.appColors.muted.withValues(alpha: 0.35);
     return InkWell(
       onTap: enabled ? onTap : null,
       mouseCursor: enabled
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
-      hoverColor: Palette.hover,
+      hoverColor: context.appColors.hover,
       child: SizedBox(
         height: 48,
         child: Padding(
@@ -925,25 +960,25 @@ class _ExitPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(Space.pad),
       decoration: BoxDecoration(
-        color: Palette.hover,
+        color: context.appColors.hover,
         borderRadius: BorderRadius.circular(Corner.radius),
-        border: Border.all(color: Palette.line),
+        border: Border.all(color: context.appColors.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.power_settings_new_rounded,
             size: IconSize.base,
-            color: Palette.danger,
+            color: context.appColors.danger,
           ),
           const SizedBox(width: Space.gap),
           Text(
             'shell encerrado · $code',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: Type.base,
               fontFamily: Palette.mono,
-              color: Palette.muted,
+              color: context.appColors.muted,
             ),
           ),
           const SizedBox(width: Space.pad),
@@ -951,9 +986,12 @@ class _ExitPill extends StatelessWidget {
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
               onTap: onRestart,
-              child: const Text(
+              child: Text(
                 'REINICIAR',
-                style: TextStyle(fontSize: Type.base, color: Palette.accent),
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: context.appColors.accent,
+                ),
               ),
             ),
           ),

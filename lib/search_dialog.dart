@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'interface_theme.dart';
 
 /// Colors offered for the line highlight.
 const List<Color> searchHighlightColors = <Color>[
@@ -79,23 +80,23 @@ class _SearchDialogState extends State<SearchDialog> {
   InputDecoration _input() {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(Corner.radius),
-      borderSide: const BorderSide(color: Palette.line),
+      borderSide: BorderSide(color: context.appColors.line),
     );
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: Palette.bg,
+      fillColor: context.appColors.bg,
       hintText: r'ex.: ^\d+$',
       hintStyle: TextStyle(
         fontSize: Type.base,
         fontFamily: Palette.mono,
-        color: Palette.muted.withValues(alpha: 0.45),
+        color: context.appColors.muted.withValues(alpha: 0.45),
       ),
       contentPadding: const EdgeInsets.all(Space.pad),
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
-        borderSide: const BorderSide(color: Palette.accent),
+        borderSide: BorderSide(color: context.appColors.accent),
       ),
     );
   }
@@ -104,13 +105,13 @@ class _SearchDialogState extends State<SearchDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: Palette.panel,
+      backgroundColor: context.appColors.panel,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: context.appColors.line),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -120,28 +121,28 @@ class _SearchDialogState extends State<SearchDialog> {
           children: [
             Padding(
               padding: const EdgeInsets.all(Space.pad),
-              child: const Text(
+              child: Text(
                 'Pesquisar',
                 style: TextStyle(
                   fontSize: Type.base,
                   fontWeight: FontWeight.w600,
-                  color: Palette.text,
+                  color: context.appColors.text,
                 ),
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             Padding(
               padding: const EdgeInsets.all(Space.pad),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
+                  Text(
                     'Expressão Regular',
                     style: TextStyle(
                       fontSize: Type.base,
                       fontWeight: FontWeight.w600,
-                      color: Palette.muted,
+                      color: context.appColors.muted,
                     ),
                   ),
                   const SizedBox(height: Space.gap),
@@ -150,10 +151,10 @@ class _SearchDialogState extends State<SearchDialog> {
                     autofocus: true,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _apply(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: Type.base,
                       fontFamily: Palette.mono,
-                      color: Palette.text,
+                      color: context.appColors.text,
                     ),
                     decoration: _input(),
                   ),
@@ -161,19 +162,19 @@ class _SearchDialogState extends State<SearchDialog> {
                     const SizedBox(height: Space.pad),
                     Text(
                       _error!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: Type.base,
-                        color: Palette.danger,
+                        color: context.appColors.danger,
                       ),
                     ),
                   ],
                   const SizedBox(height: Space.pad),
-                  const Text(
+                  Text(
                     'Cor',
                     style: TextStyle(
                       fontSize: Type.base,
                       fontWeight: FontWeight.w600,
-                      color: Palette.muted,
+                      color: context.appColors.muted,
                     ),
                   ),
                   const SizedBox(height: Space.gap),
@@ -195,13 +196,13 @@ class _SearchDialogState extends State<SearchDialog> {
                     style: TextStyle(
                       fontSize: Type.base,
                       height: 1.4,
-                      color: Palette.muted.withValues(alpha: 0.6),
+                      color: context.appColors.muted.withValues(alpha: 0.6),
                     ),
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             Padding(
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
@@ -252,15 +253,15 @@ class _ColorSwatch extends StatelessWidget {
             shape: BoxShape.circle,
             color: color,
             border: Border.all(
-              color: selected ? Palette.text : Palette.line,
+              color: selected ? context.appColors.text : context.appColors.line,
               width: selected ? 2 : 1,
             ),
           ),
           child: selected
-              ? const Icon(
+              ? Icon(
                   Icons.check_rounded,
                   size: IconSize.base,
-                  color: Palette.bg,
+                  color: context.appColors.bg,
                 )
               : null,
         ),
@@ -281,8 +282,8 @@ class _DialogButton extends StatelessWidget {
       onPressed: onTap,
       style:
           OutlinedButton.styleFrom(
-            foregroundColor: Palette.text,
-            side: const BorderSide(color: Palette.line),
+            foregroundColor: context.appColors.text,
+            side: BorderSide(color: context.appColors.line),
             minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: Space.pad),
             shape: RoundedRectangleBorder(

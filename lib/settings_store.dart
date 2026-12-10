@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'interface_theme.dart';
 import 'script_store.dart';
 import 'terminal_themes.dart';
 
@@ -86,37 +87,119 @@ class TerminalSettings {
   int get hashCode => Object.hash(colorScheme, fontFamily, fontSize, shell);
 }
 
+/// Interface palette selection, including an imported JSON theme.
+@immutable
+class InterfaceSettings {
+  const InterfaceSettings({this.themeId = 'dark', this.customTheme});
+
+  /// `dark`, `light` or `custom`.
+  final String themeId;
+
+  /// Colors imported by the user; kept even when another theme is selected.
+  final InterfaceTheme? customTheme;
+
+  InterfaceSettings normalized() {
+    var id = switch (themeId) {
+      'light' => 'light',
+      'custom' => 'custom',
+      _ => 'dark',
+    };
+    if (id == 'custom' && customTheme == null) id = 'dark';
+    return InterfaceSettings(themeId: id, customTheme: customTheme);
+  }
+
+  InterfaceSettings copyWith({String? themeId, InterfaceTheme? customTheme}) {
+    return InterfaceSettings(
+      themeId: themeId ?? this.themeId,
+      customTheme: customTheme ?? this.customTheme,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'theme': themeId,
+    if (customTheme != null) 'custom': customTheme!.toJson(),
+  };
+
+  static InterfaceSettings fromJson(Object? raw) {
+    if (raw is! Map) return const InterfaceSettings();
+    InterfaceTheme? custom;
+    final customRaw = raw['custom'];
+    if (customRaw is Map) {
+      try {
+        custom = InterfaceTheme.fromJson(
+          customRaw,
+          fallbackId: 'custom',
+          fallbackName: 'Importado',
+        );
+      } catch (_) {
+        custom = null;
+      }
+    }
+    final theme = raw['theme'];
+    return InterfaceSettings(
+      themeId: theme is String ? theme : 'dark',
+      customTheme: custom,
+    ).normalized();
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is InterfaceSettings &&
+      other.themeId == themeId &&
+      other.customTheme == customTheme;
+
+  @override
+  int get hashCode => Object.hash(themeId, customTheme);
+}
+
 /// Everything persisted in `<config>/termup/settings.json`.
 @immutable
 class TermupSettings {
-  const TermupSettings({this.terminal = const TerminalSettings()});
+  const TermupSettings({
+    this.terminal = const TerminalSettings(),
+    this.interface = const InterfaceSettings(),
+  });
 
   final TerminalSettings terminal;
+  final InterfaceSettings interface;
 
-  TermupSettings normalized() =>
-      TermupSettings(terminal: terminal.normalized());
+  TermupSettings normalized() => TermupSettings(
+    terminal: terminal.normalized(),
+    interface: interface.normalized(),
+  );
 
-  TermupSettings copyWith({TerminalSettings? terminal}) =>
-      TermupSettings(terminal: terminal ?? this.terminal);
+  TermupSettings copyWith({
+    TerminalSettings? terminal,
+    InterfaceSettings? interface,
+  }) {
+    return TermupSettings(
+      terminal: terminal ?? this.terminal,
+      interface: interface ?? this.interface,
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'version': 1,
     'terminal': terminal.toJson(),
+    'interface': interface.toJson(),
   };
 
   static TermupSettings fromJson(Object? raw) {
     if (raw is! Map) return const TermupSettings();
     return TermupSettings(
       terminal: TerminalSettings.fromJson(raw['terminal']),
+      interface: InterfaceSettings.fromJson(raw['interface']),
     ).normalized();
   }
 
   @override
   bool operator ==(Object other) =>
-      other is TermupSettings && other.terminal == terminal;
+      other is TermupSettings &&
+      other.terminal == terminal &&
+      other.interface == interface;
 
   @override
-  int get hashCode => terminal.hashCode;
+  int get hashCode => Object.hash(terminal, interface);
 }
 
 /// Loads and persists the app settings as JSON.

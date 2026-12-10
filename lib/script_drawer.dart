@@ -4,21 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import 'script_store.dart';
+import 'interface_theme.dart';
 
-/// Shared colors, kept in one place so the UI stays quiet.
+/// Monospace font used by the terminal and technical labels.
 abstract final class Palette {
-  static const Color bg = Color(0xFF0B0E13);
-  static const Color panel = Color(0xFF11151C);
-  static const Color tabBar = Color(0xFF1C232C);
-  static const Color tabHover = Color(0xFF2A333F);
-  static const Color barHover = Color(0xFF232B35);
-  static const Color surface = Color(0xFF151A22);
-  static const Color hover = Color(0xFF1A212B);
-  static const Color line = Color(0xFF1F2733);
-  static const Color text = Color(0xFFD7DEE8);
-  static const Color muted = Color(0xFF78839A);
-  static const Color accent = Color(0xFF7DD3FC);
-  static const Color danger = Color(0xFFE06C75);
   static const String mono = 'monospace';
 }
 
@@ -100,7 +89,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Palette.panel,
+      color: context.appColors.panel,
       elevation: 24,
       shadowColor: Colors.black,
       child: Column(
@@ -121,9 +110,9 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
         Space.gap,
         Space.gap,
       ),
-      decoration: const BoxDecoration(
-        color: Palette.surface,
-        border: Border(bottom: BorderSide(color: Palette.line)),
+      decoration: BoxDecoration(
+        color: context.appColors.surface,
+        border: Border(bottom: BorderSide(color: context.appColors.line)),
       ),
       child: Row(
         children: [
@@ -168,24 +157,26 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
     return Container(
       padding: const EdgeInsets.all(Space.pad),
       decoration: BoxDecoration(
-        color: Palette.surface,
+        color: context.appColors.surface,
         borderRadius: BorderRadius.circular(Corner.radius),
-        border: Border.all(color: Palette.danger.withValues(alpha: 0.5)),
+        border: Border.all(
+          color: context.appColors.danger.withValues(alpha: 0.5),
+        ),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline_rounded,
             size: IconSize.base,
-            color: Palette.danger,
+            color: context.appColors.danger,
           ),
           const SizedBox(width: Space.gap),
           Expanded(
             child: Text(
               widget.store.error!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: Type.base,
-                color: Palette.danger,
+                color: context.appColors.danger,
               ),
             ),
           ),
@@ -207,12 +198,15 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
                 Icon(
                   Icons.playlist_add_rounded,
                   size: IconSize.base,
-                  color: Palette.muted.withValues(alpha: 0.45),
+                  color: context.appColors.muted.withValues(alpha: 0.45),
                 ),
                 const SizedBox(height: Space.gap),
-                const Text(
+                Text(
                   'Nenhum Script',
-                  style: TextStyle(fontSize: Type.base, color: Palette.muted),
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    color: context.appColors.muted,
+                  ),
                 ),
                 const SizedBox(height: Space.gap),
                 Text(
@@ -221,7 +215,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
                   style: TextStyle(
                     fontSize: Type.base,
                     height: 1.4,
-                    color: Palette.muted.withValues(alpha: 0.55),
+                    color: context.appColors.muted.withValues(alpha: 0.55),
                   ),
                 ),
               ],
@@ -230,7 +224,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
         else
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0)
-              const Divider(height: 1, thickness: 1, color: Palette.line),
+              Divider(height: 1, thickness: 1, color: context.appColors.line),
             _ScriptRow(
               entry: entries[i],
               visible: widget.visible,
@@ -262,10 +256,14 @@ class _HeaderIconButton extends StatelessWidget {
         onTap: onTap,
         mouseCursor: SystemMouseCursors.click,
         borderRadius: BorderRadius.circular(Corner.radius),
-        hoverColor: Palette.hover,
+        hoverColor: context.appColors.hover,
         child: Padding(
           padding: const EdgeInsets.all(Space.gap),
-          child: Icon(icon, size: IconSize.base, color: Palette.muted),
+          child: Icon(
+            icon,
+            size: IconSize.base,
+            color: context.appColors.muted,
+          ),
         ),
       ),
     );
@@ -310,7 +308,7 @@ class _ScriptRowState extends State<_ScriptRow> {
         onTap: widget.onRun,
         onHover: (value) => setState(() => _hover = value),
         mouseCursor: SystemMouseCursors.click,
-        hoverColor: Palette.hover,
+        hoverColor: context.appColors.hover,
         child: Padding(
           padding: const EdgeInsets.only(left: Space.gap),
           child: Row(
@@ -318,7 +316,9 @@ class _ScriptRowState extends State<_ScriptRow> {
               Icon(
                 Icons.bolt_rounded,
                 size: IconSize.base,
-                color: hovered ? Palette.accent : Palette.muted,
+                color: hovered
+                    ? context.appColors.accent
+                    : context.appColors.muted,
               ),
               const SizedBox(width: Space.gap),
               Expanded(
@@ -332,8 +332,8 @@ class _ScriptRowState extends State<_ScriptRow> {
                     fontFamily: Palette.mono,
                     fontWeight: FontWeight.w600,
                     color: hovered
-                        ? Palette.text
-                        : Palette.text.withValues(alpha: 0.85),
+                        ? context.appColors.text
+                        : context.appColors.text.withValues(alpha: 0.85),
                   ),
                 ),
               ),
@@ -343,13 +343,13 @@ class _ScriptRowState extends State<_ScriptRow> {
                   onTap: widget.onEdit,
                   mouseCursor: SystemMouseCursors.click,
                   borderRadius: BorderRadius.circular(Corner.radius),
-                  hoverColor: Palette.hover,
+                  hoverColor: context.appColors.hover,
                   child: Padding(
                     padding: const EdgeInsets.all(Space.gap),
                     child: Icon(
                       Icons.more_horiz_rounded,
                       size: IconSize.base,
-                      color: Palette.muted,
+                      color: context.appColors.muted,
                     ),
                   ),
                 ),
@@ -483,23 +483,23 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
   InputDecoration _input(String hint) {
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(Corner.radius),
-      borderSide: const BorderSide(color: Palette.line),
+      borderSide: BorderSide(color: context.appColors.line),
     );
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: Palette.bg,
+      fillColor: context.appColors.bg,
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: Type.base,
         fontFamily: Palette.mono,
-        color: Palette.muted.withValues(alpha: 0.45),
+        color: context.appColors.muted.withValues(alpha: 0.45),
       ),
       contentPadding: const EdgeInsets.all(Space.pad),
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(
-        borderSide: const BorderSide(color: Palette.accent),
+        borderSide: BorderSide(color: context.appColors.accent),
       ),
     );
   }
@@ -509,13 +509,13 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
     final editing = widget.initial != null;
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: Palette.panel,
+      backgroundColor: context.appColors.panel,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: context.appColors.line),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -527,14 +527,14 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 editing ? 'Editar Script' : 'Novo Script',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: Type.base,
                   fontWeight: FontWeight.w600,
-                  color: Palette.text,
+                  color: context.appColors.text,
                 ),
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             Padding(
               padding: const EdgeInsets.all(Space.pad),
               child: Column(
@@ -548,10 +548,10 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
                     autofocus: true,
                     textInputAction: TextInputAction.next,
                     onSubmitted: (_) => _pathFocus.requestFocus(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: Type.base,
                       fontFamily: Palette.mono,
-                      color: Palette.text,
+                      color: context.appColors.text,
                     ),
                     decoration: _input('ex.: deploy'),
                   ),
@@ -563,10 +563,10 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
                     focusNode: _pathFocus,
                     textInputAction: TextInputAction.done,
                     onSubmitted: (_) => _save(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: Type.base,
                       fontFamily: Palette.mono,
-                      color: Palette.text,
+                      color: context.appColors.text,
                     ),
                     decoration: _input('/home/eu/bin/deploy.sh'),
                   ),
@@ -581,16 +581,16 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
                     const SizedBox(height: Space.pad),
                     Text(
                       _error!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: Type.base,
-                        color: Palette.danger,
+                        color: context.appColors.danger,
                       ),
                     ),
                   ],
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             Padding(
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
@@ -633,13 +633,13 @@ class _DeleteScriptDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: Palette.panel,
+      backgroundColor: context.appColors.panel,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: context.appColors.line),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -649,16 +649,16 @@ class _DeleteScriptDialog extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.all(Space.pad),
-              child: const Text(
+              child: Text(
                 'Excluir Script',
                 style: TextStyle(
                   fontSize: Type.base,
                   fontWeight: FontWeight.w600,
-                  color: Palette.text,
+                  color: context.appColors.text,
                 ),
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             Padding(
               padding: const EdgeInsets.all(Space.pad),
               child: Column(
@@ -667,16 +667,19 @@ class _DeleteScriptDialog extends StatelessWidget {
                 children: [
                   Text(
                     'Remover "${entry.name}" da lista?',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: Type.base,
                       height: 1.5,
-                      color: Palette.text,
+                      color: context.appColors.text,
                     ),
                   ),
                   const SizedBox(height: Space.gap),
-                  const Text(
+                  Text(
                     'o arquivo no disco não é apagado.',
-                    style: TextStyle(fontSize: Type.base, color: Palette.muted),
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      color: context.appColors.muted,
+                    ),
                   ),
                   const SizedBox(height: Space.gap),
                   Text(
@@ -687,13 +690,13 @@ class _DeleteScriptDialog extends StatelessWidget {
                       fontSize: Type.base,
                       height: 1.4,
                       fontFamily: Palette.mono,
-                      color: Palette.muted.withValues(alpha: 0.6),
+                      color: context.appColors.muted.withValues(alpha: 0.6),
                     ),
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
             Padding(
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
@@ -739,20 +742,22 @@ class _ContextSelect extends StatelessWidget {
       tooltip: 'Selecionar Contexto',
       padding: EdgeInsets.zero,
       position: PopupMenuPosition.under,
-      color: Palette.surface,
+      color: context.appColors.surface,
       elevation: 16,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: context.appColors.line),
       ),
       constraints: const BoxConstraints(minWidth: 400),
       itemBuilder: (context) => [
         _item(
+          context,
           RunContext.pwd,
           Icons.terminal_rounded,
           'Executa no diretório atual do shell',
         ),
         _item(
+          context,
           RunContext.scriptDirectory,
           Icons.folder_outlined,
           'Executa dentro da pasta do script',
@@ -763,30 +768,30 @@ class _ContextSelect extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(Space.pad),
           decoration: BoxDecoration(
-            color: Palette.bg,
+            color: context.appColors.bg,
             borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(color: Palette.line),
+            border: Border.all(color: context.appColors.line),
           ),
           child: Row(
             children: [
-              Icon(_icon, size: IconSize.base, color: Palette.muted),
+              Icon(_icon, size: IconSize.base, color: context.appColors.muted),
               const SizedBox(width: Space.gap),
               Expanded(
                 child: Text(
                   _description,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: Type.base,
                     height: 1,
-                    color: Palette.text,
+                    color: context.appColors.text,
                   ),
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.expand_more_rounded,
                 size: IconSize.base,
-                color: Palette.muted,
+                color: context.appColors.muted,
               ),
             ],
           ),
@@ -796,6 +801,7 @@ class _ContextSelect extends StatelessWidget {
   }
 
   PopupMenuItem<RunContext> _item(
+    BuildContext context,
     RunContext option,
     IconData icon,
     String label,
@@ -807,21 +813,24 @@ class _ContextSelect extends StatelessWidget {
       mouseCursor: SystemMouseCursors.click,
       child: Row(
         children: [
-          Icon(icon, size: IconSize.base, color: Palette.muted),
+          Icon(icon, size: IconSize.base, color: context.appColors.muted),
           const SizedBox(width: Space.gap),
           Expanded(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: Type.base, color: Palette.text),
+              style: TextStyle(
+                fontSize: Type.base,
+                color: context.appColors.text,
+              ),
             ),
           ),
           if (selected)
-            const Icon(
+            Icon(
               Icons.check_rounded,
               size: IconSize.base,
-              color: Palette.accent,
+              color: context.appColors.accent,
             ),
         ],
       ),
@@ -838,10 +847,10 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: Type.base,
         fontWeight: FontWeight.w600,
-        color: Palette.muted,
+        color: context.appColors.muted,
       ),
     );
   }
@@ -859,9 +868,11 @@ class _DialogButton extends StatelessWidget {
       onPressed: onTap,
       style:
           OutlinedButton.styleFrom(
-            foregroundColor: Palette.text,
-            disabledForegroundColor: Palette.muted.withValues(alpha: 0.35),
-            side: const BorderSide(color: Palette.line),
+            foregroundColor: context.appColors.text,
+            disabledForegroundColor: context.appColors.muted.withValues(
+              alpha: 0.35,
+            ),
+            side: BorderSide(color: context.appColors.line),
             minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: Space.pad),
             shape: RoundedRectangleBorder(

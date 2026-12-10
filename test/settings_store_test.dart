@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:termup/interface_theme.dart';
 import 'package:termup/settings_store.dart';
 import 'package:termup/terminal_themes.dart';
 
@@ -56,6 +57,44 @@ void main() {
     final raw = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
     expect(raw['version'], 1);
   });
+
+  test('persists an imported interface theme', () async {
+    await store.load();
+    await store.save(
+      const TermupSettings(
+        interface: InterfaceSettings(
+          themeId: 'custom',
+          customTheme: InterfaceTheme(
+            id: 'custom',
+            name: 'Meu Tema',
+            colors: InterfaceColors.fallbackLight,
+          ),
+        ),
+      ),
+    );
+
+    final reloaded = SettingsStore(filePath: file.path);
+    await reloaded.load();
+
+    expect(reloaded.settings.interface.themeId, 'custom');
+    expect(reloaded.settings.interface.customTheme?.name, 'Meu Tema');
+    expect(
+      reloaded.settings.interface.customTheme?.colors.bg,
+      InterfaceColors.fallbackLight.bg,
+    );
+  });
+
+  test(
+    'falls back to dark when a custom theme is selected but absent',
+    () async {
+      await store.load();
+      await store.save(
+        const TermupSettings(interface: InterfaceSettings(themeId: 'custom')),
+      );
+
+      expect(store.settings.interface.themeId, 'dark');
+    },
+  );
 
   test('normalizes invalid values before saving', () async {
     await store.load();

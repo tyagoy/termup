@@ -86,8 +86,10 @@ lib/
   search_dialog.dart      # modal de pesquisa com expressão regular
   settings_store.dart     # configurações persistidas em settings.json
   settings_dialog.dart    # modal Opções (Interface, Terminal, Integração)
+  interface_theme.dart    # temas de cores da interface + parser JSON
   terminal_themes.dart    # presets de cores do terminal
   cli.dart                # pastas iniciais recebidas pela linha de comando
+assets/themes/            # temas predefinidos Escuro e Claro (JSON)
 linux/nautilus-python/termup.py # extensão "Abrir no TermUp" do Nautilus
 tool/install_linux.sh     # instala bundle, ícone, .desktop e extensão
 example_scripts/          # scripts de exemplo para cadastrar
@@ -95,6 +97,7 @@ test/
   widget_test.dart        # comandos gerados nos dois contextos
   script_store_test.dart  # CRUD e garantia de que os arquivos não são tocados
   settings_store_test.dart# persistência e normalização das configurações
+  interface_theme_test.dart # leitura e validação dos temas JSON
   cli_test.dart           # leitura dos caminhos passados ao app
   pty_smoke_test.dart     # integração real (opt-in, veja abaixo)
 ```
@@ -223,8 +226,10 @@ Windows os comandos usam PowerShell (`Set-Location -LiteralPath ...; & ...`).
 
 A opção **OPÇÕES** do menu de contexto abre um modal com três abas:
 
-- **Interface**: base preparada; a personalização de cores, fontes e tamanhos
-  da UI entra na próxima etapa;
+- **Interface**: escolhe os temas predefinidos **Escuro** e **Claro** ou
+  importa um tema de um arquivo JSON com as cores da interface. As cores valem
+  para painel, abas, drawers, menus e diálogos; fontes e tamanhos da interface
+  continuam fixos;
 - **Terminal**: escolhe o esquema de cores (Termup, Dracula, Solarized Dark,
   Nord, Gruvbox Dark ou Claro), a fonte, o tamanho (10–32 px) e o shell. Há uma
   prévia e atalhos para os shells detectados no sistema;
@@ -241,6 +246,38 @@ As configurações ficam em:
 Elas são carregadas na inicialização e salvas ao clicar em **APLICAR**. Cores e
 fonte do terminal são aplicadas na hora. A troca de shell vale para novas abas;
 use **REINICIAR** no menu do terminal para aplicar o shell novo na aba atual.
+
+### Temas da interface (JSON)
+
+Os temas predefinidos ficam em `assets/themes/termup-dark.json` e
+`assets/themes/termup-light.json`. O mesmo formato pode ser importado pela aba
+**Interface**:
+
+```json
+{
+  "id": "meu-tema",
+  "name": "Meu Tema",
+  "colors": {
+    "background": "#1A1025",
+    "panel": "#241534",
+    "tabBar": "#2E1B42",
+    "tabHover": "#3B2355",
+    "barHover": "#33204A",
+    "surface": "#211330",
+    "hover": "#2A1840",
+    "line": "#4A2E66",
+    "text": "#F5E9DA",
+    "muted": "#B8A0D0",
+    "accent": "#F2C14E",
+    "danger": "#FF6B6B"
+  }
+}
+```
+
+Todas as chaves de `colors` são obrigatórias. As cores aceitam `#RRGGBB` ou
+`#AARRGGBB` (e `bg` é aceito como alias de `background`). O tema importado é
+guardado dentro do próprio `settings.json`, então continua disponível depois de
+reiniciar o app.
 
 ## Atalhos
 

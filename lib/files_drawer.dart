@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'interface_theme.dart';
 
 /// Right-side drawer that lists the folder of the active shell and lets the
 /// user navigate the file system with the mouse.
@@ -124,7 +125,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Palette.panel,
+      color: context.appColors.panel,
       elevation: 24,
       shadowColor: Colors.black,
       child: Column(
@@ -145,9 +146,9 @@ class _FilesDrawerState extends State<FilesDrawer> {
         Space.gap,
         Space.gap,
       ),
-      decoration: const BoxDecoration(
-        color: Palette.surface,
-        border: Border(bottom: BorderSide(color: Palette.line)),
+      decoration: BoxDecoration(
+        color: context.appColors.surface,
+        border: Border(bottom: BorderSide(color: context.appColors.line)),
       ),
       child: Row(
         children: [
@@ -159,7 +160,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 onTap: () => widget.onApplyPath(_path),
                 mouseCursor: SystemMouseCursors.click,
                 borderRadius: BorderRadius.circular(Corner.radius),
-                hoverColor: Palette.hover,
+                hoverColor: context.appColors.hover,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: Space.gap,
@@ -169,10 +170,10 @@ class _FilesDrawerState extends State<FilesDrawer> {
                     _path,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: Type.base,
                       fontFamily: Palette.mono,
-                      color: Palette.text,
+                      color: context.appColors.text,
                     ),
                   ),
                 ),
@@ -205,15 +206,18 @@ class _FilesDrawerState extends State<FilesDrawer> {
         padding: const EdgeInsets.all(Space.pad),
         child: Text(
           _error!,
-          style: const TextStyle(fontSize: Type.base, color: Palette.danger),
+          style: TextStyle(
+            fontSize: Type.base,
+            color: context.appColors.danger,
+          ),
         ),
       );
     }
     if (_entries.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'Pasta Vazia',
-          style: TextStyle(fontSize: Type.base, color: Palette.muted),
+          style: TextStyle(fontSize: Type.base, color: context.appColors.muted),
         ),
       );
     }
@@ -222,7 +226,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
       padding: const EdgeInsets.symmetric(vertical: Space.gap),
       itemCount: _entries.length,
       separatorBuilder: (_, _) =>
-          const Divider(height: 1, thickness: 1, color: Palette.line),
+          Divider(height: 1, thickness: 1, color: context.appColors.line),
       itemBuilder: (context, index) {
         final entry = _entries[index];
         return _FileRow(
@@ -266,7 +270,9 @@ class _FileRow extends StatelessWidget {
                 ? Icons.folder_outlined
                 : Icons.insert_drive_file_outlined,
             size: IconSize.base,
-            color: entry.isDirectory ? Palette.accent : Palette.muted,
+            color: entry.isDirectory
+                ? context.appColors.accent
+                : context.appColors.muted,
           ),
           const SizedBox(width: Space.gap),
           Expanded(
@@ -277,7 +283,9 @@ class _FileRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: Type.base,
                 fontFamily: Palette.mono,
-                color: entry.isDirectory ? Palette.text : Palette.muted,
+                color: entry.isDirectory
+                    ? context.appColors.text
+                    : context.appColors.muted,
               ),
             ),
           ),
@@ -290,7 +298,7 @@ class _FileRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       mouseCursor: SystemMouseCursors.click,
-      hoverColor: Palette.hover,
+      hoverColor: context.appColors.hover,
       child: content,
     );
   }
@@ -318,15 +326,15 @@ class _FilesIconButton extends StatelessWidget {
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
         borderRadius: BorderRadius.circular(Corner.radius),
-        hoverColor: Palette.hover,
+        hoverColor: context.appColors.hover,
         child: Padding(
           padding: const EdgeInsets.all(Space.gap),
           child: Icon(
             icon,
             size: IconSize.base,
             color: enabled
-                ? Palette.muted
-                : Palette.muted.withValues(alpha: 0.35),
+                ? context.appColors.muted
+                : context.appColors.muted.withValues(alpha: 0.35),
           ),
         ),
       ),

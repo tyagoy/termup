@@ -1,0 +1,18 @@
+{
+  "id": "dark",
+  "name": "Escuro",
+  "colors": {
+    "background": "#0B0E13",
+    "panel": "#11151C",
+    "tabBar": "#1C232C",
+    "tabHover": "#2A333F",
+    "barHover": "#232B35",
+    "surface": "#151A22",
+    "hover": "#1A212B",
+    "line": "#1F2733",
+    "text": "#D7DEE8",
+    "muted": "#78839A",
+    "accent": "#7DD3FC",
+    "danger": "#E06C75"
+  }
+}

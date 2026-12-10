@@ -1,0 +1,18 @@
+{
+  "id": "light",
+  "name": "Claro",
+  "colors": {
+    "background": "#F5F7FA",
+    "panel": "#FFFFFF",
+    "tabBar": "#E8EDF3",
+    "tabHover": "#DDE5EE",
+    "barHover": "#E2E8F0",
+    "surface": "#F0F3F7",
+    "hover": "#E9EEF4",
+    "line": "#D5DDE7",
+    "text": "#1F2937",
+    "muted": "#667085",
+    "accent": "#0969DA",
+    "danger": "#D92D20"
+  }
+}

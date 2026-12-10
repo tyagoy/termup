@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import 'interface_theme.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'script_store.dart' show defaultHomeDirectory;
 import 'settings_store.dart';
@@ -12,17 +15,19 @@ import 'terminal_themes.dart';
 Future<TermupSettings?> showOptionsDialog(
   BuildContext context, {
   required TermupSettings initial,
+  required InterfaceThemeCatalog themes,
 }) {
   return showDialog<TermupSettings>(
     context: context,
-    builder: (_) => OptionsDialog(initial: initial),
+    builder: (_) => OptionsDialog(initial: initial, themes: themes),
   );
 }
 
 class OptionsDialog extends StatefulWidget {
-  const OptionsDialog({super.key, required this.initial});
+  const OptionsDialog({super.key, required this.initial, required this.themes});
 
   final TermupSettings initial;
+  final InterfaceThemeCatalog themes;
 
   @override
   State<OptionsDialog> createState() => _OptionsDialogState();
@@ -33,6 +38,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
   late final TextEditingController _shell = TextEditingController(
     text: widget.initial.terminal.shell,
   );
+  String? _interfaceError;
 
   @override
   void dispose() {
@@ -44,9 +50,44 @@ class _OptionsDialogState extends State<OptionsDialog> {
     setState(() => _draft = _draft.copyWith(terminal: value));
   }
 
+  void _setInterface(InterfaceSettings value) {
+    setState(() {
+      _draft = _draft.copyWith(interface: value);
+      _interfaceError = null;
+    });
+  }
+
+  Future<void> _importTheme() async {
+    const typeGroup = XTypeGroup(label: 'Tema JSON', extensions: ['json']);
+    final file = await openFile(acceptedTypeGroups: [typeGroup]);
+    if (file == null || !mounted) return;
+
+    try {
+      final raw = jsonDecode(await file.readAsString());
+      final theme = InterfaceTheme.fromJson(
+        raw,
+        fallbackId: 'custom',
+        fallbackName: p.basenameWithoutExtension(file.name),
+      );
+      if (!mounted) return;
+      setState(() {
+        _draft = _draft.copyWith(
+          interface: InterfaceSettings(themeId: 'custom', customTheme: theme),
+        );
+        _interfaceError = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _interfaceError = 'Falha ao importar o tema: $error');
+    }
+  }
+
   void _reset() {
     _shell.clear();
-    setState(() => _draft = const TermupSettings());
+    setState(() {
+      _draft = const TermupSettings();
+      _interfaceError = null;
+    });
   }
 
   void _apply() => Navigator.of(context).pop(_draft.normalized());
@@ -55,13 +96,13 @@ class _OptionsDialogState extends State<OptionsDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: Palette.panel,
+      backgroundColor: context.appColors.panel,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: context.appColors.line),
       ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 860, maxHeight: 720),
@@ -81,12 +122,12 @@ class _OptionsDialogState extends State<OptionsDialog> {
                 ),
                 child: Row(
                   children: [
-                    const Text(
+                    Text(
                       'Opções',
                       style: TextStyle(
                         fontSize: Type.base,
                         fontWeight: FontWeight.w600,
-                        color: Palette.text,
+                        color: context.appColors.text,
                       ),
                     ),
                     const Spacer(),
@@ -94,14 +135,14 @@ class _OptionsDialogState extends State<OptionsDialog> {
                   ],
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: Palette.line),
-              const TabBar(
-                indicatorColor: Palette.accent,
+              Divider(height: 1, thickness: 1, color: context.appColors.line),
+              TabBar(
+                indicatorColor: context.appColors.accent,
                 indicatorWeight: 2,
                 indicatorSize: TabBarIndicatorSize.tab,
-                labelColor: Palette.text,
-                unselectedLabelColor: Palette.muted,
-                dividerColor: Palette.line,
+                labelColor: context.appColors.text,
+                unselectedLabelColor: context.appColors.muted,
+                dividerColor: context.appColors.line,
                 labelStyle: TextStyle(
                   fontSize: Type.base,
                   fontWeight: FontWeight.w600,
@@ -123,7 +164,13 @@ class _OptionsDialogState extends State<OptionsDialog> {
                 ),
                 child: TabBarView(
                   children: [
-                    const _InterfaceTab(),
+                    _InterfaceTab(
+                      interface: _draft.interface,
+                      themes: widget.themes,
+                      onChanged: _setInterface,
+                      onImport: _importTheme,
+                      error: _interfaceError,
+                    ),
                     _TerminalTab(
                       terminal: _draft.terminal,
                       shellController: _shell,
@@ -133,7 +180,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
                   ],
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: Palette.line),
+              Divider(height: 1, thickness: 1, color: context.appColors.line),
               Padding(
                 padding: const EdgeInsets.all(Space.pad),
                 child: Row(
@@ -164,23 +211,243 @@ class _OptionsDialogState extends State<OptionsDialog> {
 }
 
 class _InterfaceTab extends StatelessWidget {
-  const _InterfaceTab();
+  const _InterfaceTab({
+    required this.interface,
+    required this.themes,
+    required this.onChanged,
+    required this.onImport,
+    this.error,
+  });
+
+  final InterfaceSettings interface;
+  final InterfaceThemeCatalog themes;
+  final ValueChanged<InterfaceSettings> onChanged;
+  final VoidCallback onImport;
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
-    return const _PlannedTab(
-      icon: Icons.palette_outlined,
-      title: 'Interface',
-      description:
-          'A personalização de cores, fontes e tamanhos da interface entra '
-          'na próxima etapa.',
-      planned: [
-        'Cor de destaque e cores do painel',
-        'Família da fonte e escala dos textos',
-        'Tamanhos de componentes e ícones',
-      ],
+    final customTheme = interface.customTheme;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(Space.pad),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _FieldLabel('Tema da Interface'),
+          const SizedBox(height: Space.gap),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _InterfaceThemeCard(
+                  theme: themes.dark,
+                  selected: interface.themeId == 'dark',
+                  onTap: () => onChanged(interface.copyWith(themeId: 'dark')),
+                ),
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: _InterfaceThemeCard(
+                  theme: themes.light,
+                  selected: interface.themeId == 'light',
+                  onTap: () => onChanged(interface.copyWith(themeId: 'light')),
+                ),
+              ),
+            ],
+          ),
+          if (customTheme != null) ...[
+            const SizedBox(height: Space.pad),
+            _InterfaceThemeCard(
+              theme: customTheme,
+              selected: interface.themeId == 'custom',
+              imported: true,
+              onTap: () => onChanged(interface.copyWith(themeId: 'custom')),
+            ),
+          ],
+          const SizedBox(height: Space.pad),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Importe um arquivo JSON com as cores da interface.',
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    height: 1.4,
+                    color: context.appColors.muted.withValues(alpha: 0.75),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.gap),
+              OutlinedButton.icon(
+                onPressed: onImport,
+                icon: const Icon(Icons.file_open_rounded, size: IconSize.base),
+                label: const Text('IMPORTAR TEMA'),
+                style: _outlinedButtonStyle(context),
+              ),
+            ],
+          ),
+          if (error != null) ...[
+            const SizedBox(height: Space.pad),
+            Container(
+              padding: const EdgeInsets.all(Space.pad),
+              decoration: BoxDecoration(
+                color: context.appColors.surface,
+                borderRadius: BorderRadius.circular(Corner.radius),
+                border: Border.all(
+                  color: context.appColors.danger.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Text(
+                error!,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  height: 1.4,
+                  color: context.appColors.danger,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: Space.pad),
+          Text(
+            'As cores são aplicadas ao painel, abas, drawers, menus e diálogos. '
+            'Tamanhos e fontes da interface continuam com os valores atuais.',
+            style: TextStyle(
+              fontSize: Type.base,
+              height: 1.4,
+              color: context.appColors.muted.withValues(alpha: 0.6),
+            ),
+          ),
+        ],
+      ),
     );
   }
+}
+
+class _InterfaceThemeCard extends StatelessWidget {
+  const _InterfaceThemeCard({
+    required this.theme,
+    required this.selected,
+    required this.onTap,
+    this.imported = false,
+  });
+
+  final InterfaceTheme theme;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool imported;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = theme.colors;
+    return Tooltip(
+      message: theme.name,
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        child: Container(
+          padding: const EdgeInsets.all(Space.pad),
+          decoration: BoxDecoration(
+            color: colors.bg,
+            borderRadius: BorderRadius.circular(Corner.radius),
+            border: Border.all(
+              color: selected ? context.appColors.accent : colors.line,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      theme.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontWeight: FontWeight.w600,
+                        color: colors.text,
+                      ),
+                    ),
+                  ),
+                  if (imported)
+                    Padding(
+                      padding: const EdgeInsets.only(left: Space.gap),
+                      child: Text(
+                        'Importado',
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          color: colors.muted,
+                        ),
+                      ),
+                    ),
+                  if (selected)
+                    Padding(
+                      padding: const EdgeInsets.only(left: Space.gap),
+                      child: Icon(
+                        Icons.check_circle_rounded,
+                        size: IconSize.base,
+                        color: colors.accent,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: Space.pad),
+              Row(
+                children: [
+                  _ColorDot(color: colors.panel),
+                  _ColorDot(color: colors.surface),
+                  _ColorDot(color: colors.tabBar),
+                  _ColorDot(color: colors.accent),
+                  _ColorDot(color: colors.text),
+                  _ColorDot(color: colors.line),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ColorDot extends StatelessWidget {
+  const _ColorDot({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 16,
+      height: 16,
+      margin: const EdgeInsets.only(right: 6),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(3),
+      ),
+    );
+  }
+}
+
+ButtonStyle _outlinedButtonStyle(BuildContext context) {
+  return OutlinedButton.styleFrom(
+    foregroundColor: context.appColors.text,
+    side: BorderSide(color: context.appColors.line),
+    minimumSize: const Size(0, 48),
+    padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+    ),
+    textStyle: const TextStyle(
+      fontSize: Type.base,
+      fontWeight: FontWeight.w500,
+    ),
+  ).copyWith(
+    mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+  );
 }
 
 class _TerminalTab extends StatefulWidget {
@@ -297,20 +564,20 @@ class _TerminalTabState extends State<_TerminalTab> {
               const Spacer(),
               Text(
                 '${terminal.fontSize.round()} px',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: Type.base,
                   fontFamily: Palette.mono,
-                  color: Palette.accent,
+                  color: context.appColors.accent,
                 ),
               ),
             ],
           ),
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
-              activeTrackColor: Palette.accent,
-              inactiveTrackColor: Palette.line,
-              thumbColor: Palette.accent,
-              overlayColor: Palette.accent.withValues(alpha: 0.12),
+              activeTrackColor: context.appColors.accent,
+              inactiveTrackColor: context.appColors.line,
+              thumbColor: context.appColors.accent,
+              overlayColor: context.appColors.accent.withValues(alpha: 0.12),
               trackHeight: 4,
             ),
             child: Slider(
@@ -330,12 +597,12 @@ class _TerminalTabState extends State<_TerminalTab> {
             controller: widget.shellController,
             onChanged: (value) =>
                 widget.onChanged(widget.terminal.copyWith(shell: value)),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: Type.base,
               fontFamily: Palette.mono,
-              color: Palette.text,
+              color: context.appColors.text,
             ),
-            decoration: _inputDecoration('Automático (shell padrão)'),
+            decoration: _inputDecoration(context, 'Automático (shell padrão)'),
           ),
           if (_detectedShells.isNotEmpty) ...[
             const SizedBox(height: Space.gap),
@@ -370,7 +637,7 @@ class _TerminalTabState extends State<_TerminalTab> {
             style: TextStyle(
               fontSize: Type.base,
               height: 1.4,
-              color: Palette.muted.withValues(alpha: 0.6),
+              color: context.appColors.muted.withValues(alpha: 0.6),
             ),
           ),
           const SizedBox(height: Space.pad),
@@ -410,7 +677,9 @@ class _ThemeSwatch extends StatelessWidget {
             color: theme.background,
             borderRadius: BorderRadius.circular(Corner.radius),
             border: Border.all(
-              color: selected ? Palette.accent : Palette.line,
+              color: selected
+                  ? context.appColors.accent
+                  : context.appColors.line,
               width: selected ? 2 : 1,
             ),
           ),
@@ -470,7 +739,7 @@ class _TerminalPreview extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.background,
         borderRadius: BorderRadius.circular(Corner.radius),
-        border: Border.all(color: Palette.line),
+        border: Border.all(color: context.appColors.line),
       ),
       child: Text.rich(
         TextSpan(
@@ -532,16 +801,20 @@ class _ShellChip extends StatelessWidget {
           vertical: Space.gap,
         ),
         decoration: BoxDecoration(
-          color: selected ? Palette.hover : Palette.bg,
+          color: selected ? context.appColors.hover : context.appColors.bg,
           borderRadius: BorderRadius.circular(Corner.radius),
-          border: Border.all(color: selected ? Palette.accent : Palette.line),
+          border: Border.all(
+            color: selected ? context.appColors.accent : context.appColors.line,
+          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: Type.base,
             fontFamily: Palette.mono,
-            color: selected ? Palette.accent : Palette.muted,
+            color: selected
+                ? context.appColors.accent
+                : context.appColors.muted,
           ),
         ),
       ),
@@ -602,12 +875,12 @@ class _IntegrationTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Integração',
             style: TextStyle(
               fontSize: Type.base,
               fontWeight: FontWeight.w600,
-              color: Palette.text,
+              color: context.appColors.text,
             ),
           ),
           const SizedBox(height: Space.gap),
@@ -616,22 +889,22 @@ class _IntegrationTab extends StatelessWidget {
             style: TextStyle(
               fontSize: Type.base,
               height: 1.4,
-              color: Palette.muted.withValues(alpha: 0.7),
+              color: context.appColors.muted.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: Space.pad),
           for (final check in checks) ...[
             _IntegrationRow(check: check),
             if (check != checks.last)
-              const Divider(height: 1, thickness: 1, color: Palette.line),
+              Divider(height: 1, thickness: 1, color: context.appColors.line),
           ],
           const SizedBox(height: Space.pad),
           Container(
             padding: const EdgeInsets.all(Space.pad),
             decoration: BoxDecoration(
-              color: Palette.surface,
+              color: context.appColors.surface,
               borderRadius: BorderRadius.circular(Corner.radius),
-              border: Border.all(color: Palette.line),
+              border: Border.all(color: context.appColors.line),
             ),
             child: Text(
               'A instalação automática pela interface entra na próxima etapa. '
@@ -640,7 +913,7 @@ class _IntegrationTab extends StatelessWidget {
               style: TextStyle(
                 fontSize: Type.base,
                 height: 1.4,
-                color: Palette.muted.withValues(alpha: 0.75),
+                color: context.appColors.muted.withValues(alpha: 0.75),
               ),
             ),
           ),
@@ -683,13 +956,15 @@ class _IntegrationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = check.available ? Palette.accent : Palette.danger;
+    final color = check.available
+        ? context.appColors.accent
+        : context.appColors.danger;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: Space.gap),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(check.icon, size: IconSize.base, color: Palette.muted),
+          Icon(check.icon, size: IconSize.base, color: context.appColors.muted),
           const SizedBox(width: Space.gap),
           Expanded(
             child: Column(
@@ -697,10 +972,10 @@ class _IntegrationRow extends StatelessWidget {
               children: [
                 Text(
                   check.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: Type.base,
                     fontWeight: FontWeight.w600,
-                    color: Palette.text,
+                    color: context.appColors.text,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -711,7 +986,7 @@ class _IntegrationRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: Type.base,
                     fontFamily: Palette.mono,
-                    color: Palette.muted.withValues(alpha: 0.6),
+                    color: context.appColors.muted.withValues(alpha: 0.6),
                   ),
                 ),
               ],
@@ -749,15 +1024,19 @@ class _PlannedTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(icon, size: 48, color: Palette.muted.withValues(alpha: 0.5)),
+          Icon(
+            icon,
+            size: 48,
+            color: context.appColors.muted.withValues(alpha: 0.5),
+          ),
           const SizedBox(height: Space.pad),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: Type.base,
               fontWeight: FontWeight.w600,
-              color: Palette.text,
+              color: context.appColors.text,
             ),
           ),
           const SizedBox(height: Space.gap),
@@ -767,7 +1046,7 @@ class _PlannedTab extends StatelessWidget {
             style: TextStyle(
               fontSize: Type.base,
               height: 1.5,
-              color: Palette.muted.withValues(alpha: 0.75),
+              color: context.appColors.muted.withValues(alpha: 0.75),
             ),
           ),
           if (planned.isNotEmpty) ...[
@@ -775,19 +1054,19 @@ class _PlannedTab extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(Space.pad),
               decoration: BoxDecoration(
-                color: Palette.surface,
+                color: context.appColors.surface,
                 borderRadius: BorderRadius.circular(Corner.radius),
-                border: Border.all(color: Palette.line),
+                border: Border.all(color: context.appColors.line),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Planejado',
                     style: TextStyle(
                       fontSize: Type.base,
                       fontWeight: FontWeight.w600,
-                      color: Palette.muted,
+                      color: context.appColors.muted,
                     ),
                   ),
                   const SizedBox(height: Space.gap),
@@ -797,11 +1076,11 @@ class _PlannedTab extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             '•',
                             style: TextStyle(
                               fontSize: Type.base,
-                              color: Palette.accent,
+                              color: context.appColors.accent,
                             ),
                           ),
                           const SizedBox(width: Space.gap),
@@ -811,7 +1090,9 @@ class _PlannedTab extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: Type.base,
                                 height: 1.35,
-                                color: Palette.text.withValues(alpha: 0.8),
+                                color: context.appColors.text.withValues(
+                                  alpha: 0.8,
+                                ),
                               ),
                             ),
                           ),
@@ -860,11 +1141,11 @@ class _SelectField<T> extends StatelessWidget {
       onSelected: onChanged,
       tooltip: '',
       position: PopupMenuPosition.under,
-      color: Palette.surface,
+      color: context.appColors.surface,
       elevation: 16,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
-        side: const BorderSide(color: Palette.line),
+        side: BorderSide(color: context.appColors.line),
       ),
       constraints: const BoxConstraints(minWidth: 360),
       itemBuilder: (context) => [
@@ -880,17 +1161,17 @@ class _SelectField<T> extends StatelessWidget {
                     item.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: Type.base,
-                      color: Palette.text,
+                      color: context.appColors.text,
                     ),
                   ),
                 ),
                 if (item.value == value)
-                  const Icon(
+                  Icon(
                     Icons.check_rounded,
                     size: IconSize.base,
-                    color: Palette.accent,
+                    color: context.appColors.accent,
                   ),
               ],
             ),
@@ -901,9 +1182,9 @@ class _SelectField<T> extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(Space.pad),
           decoration: BoxDecoration(
-            color: Palette.bg,
+            color: context.appColors.bg,
             borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(color: Palette.line),
+            border: Border.all(color: context.appColors.line),
           ),
           child: Row(
             children: [
@@ -912,16 +1193,16 @@ class _SelectField<T> extends StatelessWidget {
                   _label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: Type.base,
-                    color: Palette.text,
+                    color: context.appColors.text,
                   ),
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.expand_more_rounded,
                 size: IconSize.base,
-                color: Palette.muted,
+                color: context.appColors.muted,
               ),
             ],
           ),
@@ -931,26 +1212,26 @@ class _SelectField<T> extends StatelessWidget {
   }
 }
 
-InputDecoration _inputDecoration(String hint) {
+InputDecoration _inputDecoration(BuildContext context, String hint) {
   final border = OutlineInputBorder(
     borderRadius: BorderRadius.circular(Corner.radius),
-    borderSide: const BorderSide(color: Palette.line),
+    borderSide: BorderSide(color: context.appColors.line),
   );
   return InputDecoration(
     isDense: true,
     filled: true,
-    fillColor: Palette.bg,
+    fillColor: context.appColors.bg,
     hintText: hint,
     hintStyle: TextStyle(
       fontSize: Type.base,
       fontFamily: Palette.mono,
-      color: Palette.muted.withValues(alpha: 0.45),
+      color: context.appColors.muted.withValues(alpha: 0.45),
     ),
     contentPadding: const EdgeInsets.all(Space.pad),
     border: border,
     enabledBorder: border,
     focusedBorder: border.copyWith(
-      borderSide: const BorderSide(color: Palette.accent),
+      borderSide: BorderSide(color: context.appColors.accent),
     ),
   );
 }
@@ -964,10 +1245,10 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: Type.base,
         fontWeight: FontWeight.w600,
-        color: Palette.muted,
+        color: context.appColors.muted,
       ),
     );
   }
@@ -986,13 +1267,13 @@ class _CloseButton extends StatelessWidget {
         onTap: onTap,
         mouseCursor: SystemMouseCursors.click,
         borderRadius: BorderRadius.circular(Corner.radius),
-        hoverColor: Palette.hover,
-        child: const Padding(
+        hoverColor: context.appColors.hover,
+        child: Padding(
           padding: EdgeInsets.all(Space.gap),
           child: Icon(
             Icons.close_rounded,
             size: IconSize.base,
-            color: Palette.muted,
+            color: context.appColors.muted,
           ),
         ),
       ),
@@ -1012,8 +1293,8 @@ class _DialogButton extends StatelessWidget {
       onPressed: onTap,
       style:
           OutlinedButton.styleFrom(
-            foregroundColor: Palette.text,
-            side: const BorderSide(color: Palette.line),
+            foregroundColor: context.appColors.text,
+            side: BorderSide(color: context.appColors.line),
             minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: Space.pad),
             shape: RoundedRectangleBorder(
