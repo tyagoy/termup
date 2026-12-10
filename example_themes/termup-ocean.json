@@ -1,0 +1,18 @@
+{
+  "id": "termup-ocean",
+  "name": "Oceano",
+  "colors": {
+    "background": "#0B1B2B",
+    "panel": "#102A43",
+    "tabBar": "#173B5C",
+    "tabHover": "#1F4E78",
+    "barHover": "#1A456A",
+    "surface": "#0F2438",
+    "hover": "#163550",
+    "line": "#24506F",
+    "text": "#D9F1FF",
+    "muted": "#7FA8C4",
+    "accent": "#2DD4BF",
+    "danger": "#FF6B6B"
+  }
+}
