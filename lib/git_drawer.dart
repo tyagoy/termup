@@ -739,7 +739,7 @@ class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
         side: BorderSide(color: context.appColors.line),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 720),
+        constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 720),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
