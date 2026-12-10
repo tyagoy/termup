@@ -176,6 +176,7 @@ class TerminalController extends ChangeNotifier {
       "printf '%s' '$encoded' | "
       "(base64 -d 2>/dev/null || base64 -D) > $target && "
       "printf '__TERMUP_WRITE_OK__'",
+      hideTrailingPrompt: true,
     );
     if (written == null || !written.contains('__TERMUP_WRITE_OK__')) {
       return false;
@@ -282,7 +283,7 @@ class TerminalController extends ChangeNotifier {
   /// Queries `pwd` inside the shell and updates the cached directory.
   Future<String?> resolveCurrentDirectoryFromShell() async {
     if (!await isRemoteShell(force: true)) return null;
-    final output = await runShellCommand('pwd -P');
+    final output = await runShellCommand('pwd -P', hideTrailingPrompt: true);
     final value = output?.trim();
     if (value == null || value.isEmpty) return null;
     if (value != _currentDirectory && !_disposed) {
@@ -305,7 +306,7 @@ class TerminalController extends ChangeNotifier {
         'else printf "f:%s\\n" "\$entry"; fi; '
         'done';
     final command = "sh -c '$script' sh $quoted";
-    final output = await runShellCommand(command);
+    final output = await runShellCommand(command, hideTrailingPrompt: true);
     if (output == null) return null;
 
     final entries = <ShellDirectoryEntry>[];
@@ -337,6 +338,7 @@ class TerminalController extends ChangeNotifier {
         'fi';
     final output = await runShellCommand(
       "sh -c '$script' sh ${_quotePosix(path)}",
+      hideTrailingPrompt: true,
     );
     if (output == null) return null;
     final parts = output.trim().split('|');
@@ -357,6 +359,7 @@ class TerminalController extends ChangeNotifier {
     const script = 'if [ -e "\$1" ]; then printf 1; fi';
     final output = await runShellCommand(
       "sh -c '$script' sh ${_quotePosix(path)}",
+      hideTrailingPrompt: true,
     );
     return output?.trim() == '1';
   }
@@ -380,6 +383,7 @@ class TerminalController extends ChangeNotifier {
   Future<bool> _runShellOperation(String operation) async {
     final output = await runShellCommand(
       "$operation && printf '__TERMUP_OP_OK__'",
+      hideTrailingPrompt: true,
     );
     return output != null && output.contains('__TERMUP_OP_OK__');
   }
