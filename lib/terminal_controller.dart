@@ -35,6 +35,9 @@ class TerminalController extends ChangeNotifier {
   int _silentCounter = 0;
   bool _remoteCached = false;
   DateTime _remoteCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _remoteProbeTimer;
+  bool _remoteConnectPending = false;
+  int _remoteProbeAttempts = 0;
 
   static final RegExp _silentMarkerPattern = RegExp(
     r'__TERMUP_(?:START|END)_[A-Za-z0-9_]+__\r?\n?',
@@ -113,6 +116,8 @@ class TerminalController extends ChangeNotifier {
   /// Kills the current shell and starts a fresh one.
   Future<void> restart() async {
     _cancelSilent();
+    _remoteProbeTimer?.cancel();
+    _remoteConnectPending = false;
     final old = _pty;
     _pty = null;
     _exitCode = null;
@@ -500,8 +505,61 @@ class TerminalController extends ChangeNotifier {
     if (_disposed || Platform.isWindows) return;
     _cwdDebounce?.cancel();
     _cwdDebounce = Timer(const Duration(milliseconds: 300), () {
-      if (!_disposed) unawaited(resolveCurrentDirectory());
+      if (!_disposed) unawaited(_refreshCwdAfterOutput());
     });
+  }
+
+  Future<void> _refreshCwdAfterOutput() async {
+    final wasRemote = _remoteCached;
+    final remote = await isRemoteShell(force: true);
+    if (remote) {
+      if (!wasRemote || _remoteConnectPending) {
+        _remoteConnectPending = true;
+        _remoteProbeAttempts = 0;
+        _scheduleRemotePromptProbe();
+      }
+      return;
+    }
+
+    if (wasRemote) {
+      _remoteConnectPending = false;
+      _remoteProbeTimer?.cancel();
+      await resolveCurrentDirectory();
+      return;
+    }
+
+    await resolveCurrentDirectory();
+  }
+
+  void _scheduleRemotePromptProbe() {
+    if (_disposed || !_remoteConnectPending) return;
+    _remoteProbeTimer?.cancel();
+    _remoteProbeTimer = Timer(const Duration(milliseconds: 400), () async {
+      if (_disposed || !_remoteConnectPending) return;
+      if (_terminalLooksAtPrompt()) {
+        _remoteConnectPending = false;
+        _remoteProbeAttempts = 0;
+        await resolveCurrentDirectoryFromShell();
+        return;
+      }
+      _remoteProbeAttempts++;
+      if (_remoteProbeAttempts < 5) _scheduleRemotePromptProbe();
+    });
+  }
+
+  bool _terminalLooksAtPrompt() {
+    final buffer = terminal.buffer;
+    for (var y = buffer.height - 1; y >= 0 && y > buffer.height - 12; y--) {
+      final text = buffer.lines[y].getText().trimRight();
+      if (text.isEmpty) continue;
+      return text.endsWith('\$') ||
+          text.endsWith('%') ||
+          text.endsWith('#') ||
+          text.endsWith('>') ||
+          text.endsWith('❯') ||
+          text.endsWith('λ');
+    }
+    return false;
   }
 
   void _onTerminalOutput(String data) {
@@ -683,6 +741,7 @@ class TerminalController extends ChangeNotifier {
     _disposed = true;
     _cancelSilent();
     _silentTimer?.cancel();
+    _remoteProbeTimer?.cancel();
     _cwdDebounce?.cancel();
     _outputSub?.cancel();
     _outputSub = null;
