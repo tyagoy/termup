@@ -329,7 +329,7 @@ class _GitDrawerState extends State<GitDrawer> {
         child: Row(
           children: [
             Text(
-              'Git',
+              'Gitools',
               style: TextStyle(
                 fontSize: Type.base,
                 fontWeight: FontWeight.w600,
@@ -454,11 +454,7 @@ class _GitDrawerState extends State<GitDrawer> {
           Divider(height: 1, thickness: 1, color: context.appColors.line),
       itemBuilder: (context, index) {
         final branch = _branches[index];
-        return _GitBranchRow(
-          branch: branch,
-          onTap: () => _showBranch(branch),
-          onMore: () => _showBranch(branch),
-        );
+        return _GitBranchRow(branch: branch, onTap: () => _showBranch(branch));
       },
     );
   }
@@ -532,15 +528,10 @@ class _BranchMetadata {
 }
 
 class _GitBranchRow extends StatelessWidget {
-  const _GitBranchRow({
-    required this.branch,
-    required this.onTap,
-    required this.onMore,
-  });
+  const _GitBranchRow({required this.branch, required this.onTap});
 
   final _GitBranch branch;
   final VoidCallback onTap;
-  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -597,23 +588,6 @@ class _GitBranchRow extends StatelessWidget {
                     ),
                   ],
                 ],
-              ),
-            ),
-            Tooltip(
-              message: 'Detalhes',
-              child: InkWell(
-                onTap: onMore,
-                mouseCursor: SystemMouseCursors.click,
-                borderRadius: BorderRadius.circular(Corner.radius),
-                hoverColor: context.appColors.hover,
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.gap),
-                  child: Icon(
-                    Icons.more_horiz_rounded,
-                    size: IconSize.base,
-                    color: context.appColors.muted,
-                  ),
-                ),
               ),
             ),
           ],
@@ -820,7 +794,7 @@ class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
                               : widget.branch.upstream,
                         ),
                         if (metadata != null) ...[
-                          ('Último commit', metadata.hash),
+                          ('Commit', metadata.hash),
                           ('Autor', metadata.author),
                           ('Data', _formatGitDate(metadata.date)),
                           ('Assunto', metadata.subject),
