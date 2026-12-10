@@ -245,14 +245,15 @@ class TerminalController extends ChangeNotifier {
   Future<List<ShellDirectoryEntry>?> listShellDirectory(String path) async {
     if (!await isRemoteShell()) return null;
     final quoted = _quotePosix(path);
-    final command =
-        "(cd -- $quoted 2>/dev/null && "
-        "for entry in * .[!.]* ..?*; do "
-        "[ -e \"\$entry\" ] || continue; "
-        "if [ -d \"\$entry\" ]; then "
-        "printf 'd:%s\\n' \"\$entry\"; "
-        "else printf 'f:%s\\n' \"\$entry\"; fi; "
-        "done)";
+    const script =
+        'cd -- "\$1" 2>/dev/null && '
+        'for entry in * .[!.]* ..?*; do '
+        '[ -e "\$entry" ] || continue; '
+        'if [ -d "\$entry" ]; then '
+        'printf "d:%s\\n" "\$entry"; '
+        'else printf "f:%s\\n" "\$entry"; fi; '
+        'done';
+    final command = "sh -c '$script' sh $quoted";
     final output = await runShellCommand(command);
     if (output == null) return null;
 
