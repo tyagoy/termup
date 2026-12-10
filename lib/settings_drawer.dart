@@ -230,26 +230,43 @@ class _InterfaceTab extends StatelessWidget {
         children: [
           const _FieldLabel('Tema da Interface'),
           const SizedBox(height: Space.gap),
-          _InterfaceThemeCard(
-            theme: themes.dark,
-            selected: interface.themeId == 'dark',
-            onTap: () => onChanged(interface.copyWith(themeId: 'dark')),
-          ),
-          const SizedBox(height: Space.pad),
-          _InterfaceThemeCard(
-            theme: themes.light,
-            selected: interface.themeId == 'light',
-            onTap: () => onChanged(interface.copyWith(themeId: 'light')),
-          ),
-          if (customTheme != null) ...[
-            const SizedBox(height: Space.pad),
-            _InterfaceThemeCard(
-              theme: customTheme,
-              selected: interface.themeId == 'custom',
-              imported: true,
-              onTap: () => onChanged(interface.copyWith(themeId: 'custom')),
+          Container(
+            decoration: BoxDecoration(
+              color: context.appColors.surface,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              border: Border.all(color: context.appColors.line),
             ),
-          ],
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                _InterfaceThemeRow(
+                  theme: themes.dark,
+                  selected: interface.themeId == 'dark',
+                  onTap: () => onChanged(interface.copyWith(themeId: 'dark')),
+                ),
+                Divider(height: 1, thickness: 1, color: context.appColors.line),
+                _InterfaceThemeRow(
+                  theme: themes.light,
+                  selected: interface.themeId == 'light',
+                  onTap: () => onChanged(interface.copyWith(themeId: 'light')),
+                ),
+                if (customTheme != null) ...[
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: context.appColors.line,
+                  ),
+                  _InterfaceThemeRow(
+                    theme: customTheme,
+                    selected: interface.themeId == 'custom',
+                    imported: true,
+                    onTap: () =>
+                        onChanged(interface.copyWith(themeId: 'custom')),
+                  ),
+                ],
+              ],
+            ),
+          ),
           const SizedBox(height: Space.pad),
           Row(
             children: [
@@ -299,8 +316,8 @@ class _InterfaceTab extends StatelessWidget {
   }
 }
 
-class _InterfaceThemeCard extends StatelessWidget {
-  const _InterfaceThemeCard({
+class _InterfaceThemeRow extends StatelessWidget {
+  const _InterfaceThemeRow({
     required this.theme,
     required this.selected,
     required this.onTap,
@@ -315,76 +332,91 @@ class _InterfaceThemeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = theme.colors;
-    return Tooltip(
-      message: theme.name,
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(Corner.radius),
-        child: Container(
-          padding: const EdgeInsets.all(Space.pad),
-          decoration: BoxDecoration(
-            color: colors.bg,
-            borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(
-              color: selected ? context.appColors.accent : colors.line,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      theme.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: Type.base,
-                        fontWeight: FontWeight.w600,
-                        color: colors.text,
-                      ),
-                    ),
-                  ),
-                  if (imported)
-                    Padding(
-                      padding: const EdgeInsets.only(left: Space.gap),
-                      child: Text(
-                        'Importado',
-                        style: TextStyle(
-                          fontSize: Type.base,
-                          color: colors.muted,
-                        ),
-                      ),
-                    ),
-                  if (selected)
-                    Padding(
-                      padding: const EdgeInsets.only(left: Space.gap),
-                      child: Icon(
-                        Icons.check_circle_rounded,
-                        size: IconSize.base,
-                        color: colors.accent,
-                      ),
-                    ),
-                ],
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.pad,
+          vertical: Space.gap,
+        ),
+        color: selected ? context.appColors.hover : Colors.transparent,
+        child: Row(
+          children: [
+            _RadioDot(selected: selected),
+            const SizedBox(width: Space.pad),
+            Expanded(
+              child: Text(
+                theme.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: context.appColors.text,
+                ),
               ),
-              const SizedBox(height: Space.pad),
-              Row(
-                children: [
-                  _ColorDot(color: colors.panel),
-                  _ColorDot(color: colors.surface),
-                  _ColorDot(color: colors.tabBar),
-                  _ColorDot(color: colors.accent),
-                  _ColorDot(color: colors.text),
-                  _ColorDot(color: colors.line),
-                ],
+            ),
+            if (imported) ...[
+              const SizedBox(width: Space.gap),
+              Text(
+                'Importado',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: context.appColors.muted,
+                ),
               ),
             ],
-          ),
+            const SizedBox(width: Space.pad),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _ColorDot(color: colors.panel),
+                _ColorDot(color: colors.surface),
+                _ColorDot(color: colors.tabBar),
+                _ColorDot(color: colors.accent),
+                _ColorDot(color: colors.text),
+                _ColorDot(color: colors.line),
+              ],
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _RadioDot extends StatelessWidget {
+  const _RadioDot({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? context.appColors.accent : context.appColors.line,
+          width: 2,
+        ),
+      ),
+      child: selected
+          ? Center(
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: context.appColors.accent,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
@@ -397,9 +429,9 @@ class _ColorDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 16,
-      height: 16,
-      margin: const EdgeInsets.only(right: 6),
+      width: 12,
+      height: 12,
+      margin: const EdgeInsets.only(right: 4),
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(3),
