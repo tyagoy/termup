@@ -552,42 +552,45 @@ class _TerminalTabState extends State<_TerminalTab> {
               borderRadius: BorderRadius.circular(Corner.radius),
               border: Border.all(color: context.appColors.line),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: widget.shellController,
-                  onChanged: (value) =>
-                      widget.onChanged(widget.terminal.copyWith(shell: value)),
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    fontFamily: Palette.mono,
-                    color: context.appColors.text,
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: 'Automático (shell padrão)',
-                    hintStyle: TextStyle(
-                      fontSize: Type.base,
-                      fontFamily: Palette.mono,
-                      color: context.appColors.muted.withValues(alpha: 0.45),
-                    ),
-                    contentPadding: EdgeInsets.zero,
-                  ),
+            child: TextField(
+              controller: widget.shellController,
+              onChanged: (value) =>
+                  widget.onChanged(widget.terminal.copyWith(shell: value)),
+              style: TextStyle(
+                fontSize: Type.base,
+                fontFamily: Palette.mono,
+                color: context.appColors.text,
+              ),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                hintText: 'Automático (shell padrão)',
+                hintStyle: TextStyle(
+                  fontSize: Type.base,
+                  fontFamily: Palette.mono,
+                  color: context.appColors.muted.withValues(alpha: 0.45),
                 ),
-                const SizedBox(height: Space.gap),
-                Text(
-                  'Vazio usa o shell padrão. Informe o nome do binário '
-                  '(ex.: zsh) ou o caminho completo (ex.: /bin/zsh) para usar '
-                  'outro shell.',
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    height: 1.4,
-                    color: context.appColors.muted.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.gap),
+          Container(
+            padding: const EdgeInsets.all(Space.pad),
+            decoration: BoxDecoration(
+              color: context.appColors.bg,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              border: Border.all(color: context.appColors.line),
+            ),
+            child: Text(
+              'Vazio usa o shell padrão. Informe o nome do binário '
+              '(ex.: zsh) ou o caminho completo (ex.: /bin/zsh) para usar '
+              'outro shell.',
+              style: TextStyle(
+                fontSize: Type.base,
+                height: 1.4,
+                color: context.appColors.muted.withValues(alpha: 0.6),
+              ),
             ),
           ),
           const SizedBox(height: Space.pad),
