@@ -636,8 +636,6 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _metadataCard(context),
-                    const SizedBox(height: Space.pad),
                     const _DetailLabel('Nome'),
                     const SizedBox(height: Space.gap),
                     TextField(
@@ -670,6 +668,10 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: Space.pad),
+                    const _DetailLabel('Metadados'),
+                    const SizedBox(height: Space.gap),
+                    _metadataCard(context),
                     const SizedBox(height: Space.pad),
                     const _DetailLabel('Permissões'),
                     const SizedBox(height: Space.gap),
@@ -724,40 +726,13 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
   }
 
   Widget _metadataCard(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Icon(
-              widget.entry.isDirectory
-                  ? Icons.folder_outlined
-                  : Icons.insert_drive_file_outlined,
-              size: IconSize.base,
-              color: widget.entry.isDirectory
-                  ? context.appColors.accent
-                  : context.appColors.muted,
-            ),
-            const SizedBox(width: Space.gap),
-            Text(
-              _typeLabel,
-              style: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w600,
-                color: context.appColors.text,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: Space.gap),
-        _MetadataTable(
-          rows: [
-            ('Caminho', widget.entry.path),
-            ('Tamanho', _sizeLabel),
-            ('Modificado', _modifiedLabel),
-            ('Permissões', _permissionLabel),
-          ],
-        ),
+    return _MetadataTable(
+      rows: [
+        ('Caminho', widget.entry.path),
+        ('Tipo', _typeLabel),
+        ('Tamanho', _sizeLabel),
+        ('Modificado', _modifiedLabel),
+        ('Permissões', _permissionLabel),
       ],
     );
   }
