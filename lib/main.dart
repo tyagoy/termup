@@ -14,7 +14,7 @@ import 'files_drawer.dart';
 import 'script_drawer.dart';
 import 'search_dialog.dart';
 import 'script_store.dart';
-import 'settings_dialog.dart';
+import 'settings_drawer.dart';
 import 'settings_store.dart';
 import 'terminal_controller.dart';
 import 'terminal_themes.dart';
@@ -125,7 +125,7 @@ class _TerminalTab {
   final TerminalController controller;
 }
 
-enum _DrawerKind { scripts, files }
+enum _DrawerKind { scripts, files, options }
 
 class _TerminalPageState extends State<TerminalPage> {
   final FocusNode _terminalFocus = FocusNode(debugLabel: 'terminal');
@@ -430,22 +430,20 @@ class _TerminalPageState extends State<TerminalPage> {
       case 'new':
         _addTab();
       case 'options':
-        await _openOptions();
-        if (mounted) _terminalFocus.requestFocus();
+        _toggleDrawer(_DrawerKind.options);
       case 'close':
         _closeTab(_activeTab);
     }
   }
 
-  Future<void> _openOptions() async {
-    final updated = await showOptionsDialog(
-      context,
-      initial: _settings,
-      themes: widget.interfaceThemes,
-    );
-    if (!mounted || updated == null) return;
+  void _applyOptions(TermupSettings updated) {
+    unawaited(_saveOptions(updated));
+  }
+
+  Future<void> _saveOptions(TermupSettings updated) async {
     await _settingsStore.save(updated);
     if (!mounted) return;
+    _closeDrawer();
     final error = _settingsStore.error;
     if (error != null) {
       ScaffoldMessenger.of(
@@ -646,18 +644,25 @@ class _TerminalPageState extends State<TerminalPage> {
                               excluding: !_drawerOpen,
                               child: Focus(
                                 focusNode: _drawerFocus,
-                                child: _drawerKind == _DrawerKind.scripts
-                                    ? ScriptDrawer(
-                                        store: _store,
-                                        visible: _drawerOpen,
-                                        onRun: _runScript,
-                                      )
-                                    : FilesDrawer(
-                                        initialPath:
-                                            controller.currentDirectory,
-                                        visible: _drawerOpen,
-                                        onApplyPath: _applyPathToShell,
-                                      ),
+                                child: switch (_drawerKind) {
+                                  _DrawerKind.scripts => ScriptDrawer(
+                                    store: _store,
+                                    visible: _drawerOpen,
+                                    onRun: _runScript,
+                                  ),
+                                  _DrawerKind.files => FilesDrawer(
+                                    initialPath: controller.currentDirectory,
+                                    visible: _drawerOpen,
+                                    onApplyPath: _applyPathToShell,
+                                  ),
+                                  _DrawerKind.options => OptionsDrawer(
+                                    initial: _settings,
+                                    themes: widget.interfaceThemes,
+                                    visible: _drawerOpen,
+                                    onApply: _applyOptions,
+                                    onClose: _closeDrawer,
+                                  ),
+                                },
                               ),
                             ),
                           ),

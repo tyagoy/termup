@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -12,34 +11,42 @@ import 'script_store.dart' show defaultHomeDirectory;
 import 'settings_store.dart';
 import 'terminal_themes.dart';
 
-Future<TermupSettings?> showOptionsDialog(
-  BuildContext context, {
-  required TermupSettings initial,
-  required InterfaceThemeCatalog themes,
-}) {
-  return showDialog<TermupSettings>(
-    context: context,
-    barrierColor: context.appColors.scrim,
-    builder: (_) => OptionsDialog(initial: initial, themes: themes),
-  );
-}
-
-class OptionsDialog extends StatefulWidget {
-  const OptionsDialog({super.key, required this.initial, required this.themes});
+class OptionsDrawer extends StatefulWidget {
+  const OptionsDrawer({
+    super.key,
+    required this.initial,
+    required this.themes,
+    required this.visible,
+    required this.onApply,
+    required this.onClose,
+  });
 
   final TermupSettings initial;
   final InterfaceThemeCatalog themes;
+  final bool visible;
+  final ValueChanged<TermupSettings> onApply;
+  final VoidCallback onClose;
 
   @override
-  State<OptionsDialog> createState() => _OptionsDialogState();
+  State<OptionsDrawer> createState() => _OptionsDrawerState();
 }
 
-class _OptionsDialogState extends State<OptionsDialog> {
+class _OptionsDrawerState extends State<OptionsDrawer> {
   late TermupSettings _draft = widget.initial.normalized();
   late final TextEditingController _shell = TextEditingController(
     text: widget.initial.terminal.shell,
   );
   String? _interfaceError;
+
+  @override
+  void didUpdateWidget(covariant OptionsDrawer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.visible && widget.visible) {
+      _shell.text = widget.initial.terminal.shell;
+      _draft = widget.initial.normalized();
+      _interfaceError = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -91,120 +98,107 @@ class _OptionsDialogState extends State<OptionsDialog> {
     });
   }
 
-  void _apply() => Navigator.of(context).pop(_draft.normalized());
+  void _apply() => widget.onApply(_draft.normalized());
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
-      surfaceTintColor: Colors.transparent,
-      elevation: 16,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
-      child: SizedBox(
-        width: math.min(720, MediaQuery.sizeOf(context).width - Space.gap * 2),
-        height: math.max(
-          360,
-          math.min(720, MediaQuery.sizeOf(context).height - Space.gap * 2),
-        ),
-        child: DefaultTabController(
-          length: 3,
-          initialIndex: 1,
-          child: Column(
-            mainAxisSize: MainAxisSize.max,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Space.pad,
-                  Space.gap,
-                  Space.gap,
-                  Space.gap,
-                ),
-                child: Row(
-                  children: [
-                    Text(
-                      'Opções',
-                      style: TextStyle(
-                        fontSize: Type.base,
-                        fontWeight: FontWeight.w600,
-                        color: context.appColors.text,
-                      ),
-                    ),
-                    const Spacer(),
-                    _CloseButton(onTap: () => Navigator.of(context).pop()),
-                  ],
-                ),
+    return Material(
+      color: context.appColors.panel,
+      elevation: 24,
+      shadowColor: Colors.black,
+      child: DefaultTabController(
+        length: 3,
+        initialIndex: 1,
+        child: Column(
+          mainAxisSize: MainAxisSize.max,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Space.pad,
+                Space.gap,
+                Space.gap,
+                Space.gap,
               ),
-              Divider(height: 1, thickness: 1, color: context.appColors.line),
-              TabBar(
-                indicatorColor: context.appColors.accent,
-                indicatorWeight: 2,
-                indicatorSize: TabBarIndicatorSize.tab,
-                labelColor: context.appColors.text,
-                unselectedLabelColor: context.appColors.muted,
-                dividerColor: context.appColors.line,
-                labelStyle: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w600,
-                ),
-                unselectedLabelStyle: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w500,
-                ),
-                tabs: [
-                  Tab(text: 'Interface'),
-                  Tab(text: 'Terminal'),
-                  Tab(text: 'Integração'),
+              child: Row(
+                children: [
+                  Text(
+                    'Opções',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontWeight: FontWeight.w600,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                  const Spacer(),
+                  _CloseButton(onTap: widget.onClose),
                 ],
               ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _InterfaceTab(
-                      interface: _draft.interface,
-                      themes: widget.themes,
-                      onChanged: _setInterface,
-                      onImport: _importTheme,
-                      error: _interfaceError,
-                    ),
-                    _TerminalTab(
-                      terminal: _draft.terminal,
-                      shellController: _shell,
-                      onChanged: _setTerminal,
-                    ),
-                    const _IntegrationTab(),
-                  ],
-                ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            TabBar(
+              indicatorColor: context.appColors.accent,
+              indicatorWeight: 2,
+              indicatorSize: TabBarIndicatorSize.tab,
+              labelColor: context.appColors.text,
+              unselectedLabelColor: context.appColors.muted,
+              dividerColor: context.appColors.line,
+              labelStyle: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
               ),
-              Divider(height: 1, thickness: 1, color: context.appColors.line),
-              Padding(
-                padding: const EdgeInsets.all(Space.pad),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _DialogButton(label: 'RESTAURAR', onTap: _reset),
-                    ),
-                    const SizedBox(width: Space.gap),
-                    Expanded(
-                      child: _DialogButton(
-                        label: 'CANCELAR',
-                        onTap: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                    const SizedBox(width: Space.gap),
-                    Expanded(
-                      child: _DialogButton(label: 'APLICAR', onTap: _apply),
-                    ),
-                  ],
-                ),
+              unselectedLabelStyle: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w500,
               ),
-            ],
-          ),
+              tabs: [
+                Tab(text: 'Interface'),
+                Tab(text: 'Terminal'),
+                Tab(text: 'Integração'),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _InterfaceTab(
+                    interface: _draft.interface,
+                    themes: widget.themes,
+                    onChanged: _setInterface,
+                    onImport: _importTheme,
+                    error: _interfaceError,
+                  ),
+                  _TerminalTab(
+                    terminal: _draft.terminal,
+                    shellController: _shell,
+                    onChanged: _setTerminal,
+                  ),
+                  const _IntegrationTab(),
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _DialogButton(label: 'RESTAURAR', onTap: _reset),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _DialogButton(
+                      label: 'CANCELAR',
+                      onTap: widget.onClose,
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _DialogButton(label: 'APLICAR', onTap: _apply),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -85,7 +85,7 @@ lib/
   files_drawer.dart       # drawer de arquivos (navegação de pastas)
   search_dialog.dart      # modal de pesquisa com expressão regular
   settings_store.dart     # configurações persistidas em settings.json
-  settings_dialog.dart    # modal Opções (Interface, Terminal, Integração)
+  settings_drawer.dart    # drawer Opções (Interface, Terminal, Integração)
   interface_theme.dart    # temas de cores da interface + parser JSON
   terminal_themes.dart    # presets de cores do terminal
   cli.dart                # pastas iniciais recebidas pela linha de comando
@@ -224,7 +224,7 @@ Windows os comandos usam PowerShell (`Set-Location -LiteralPath ...; & ...`).
 
 ## Opções
 
-A opção **OPÇÕES** do menu de contexto abre um modal com três abas:
+A opção **OPÇÕES** do menu de contexto abre um drawer à direita com três abas:
 
 - **Interface**: escolhe os temas predefinidos **Escuro** e **Claro** ou
   importa um tema de um arquivo JSON com as cores da interface. As cores valem
@@ -306,7 +306,7 @@ Clique com o **botão direito** no terminal para abrir o menu:
 - **SCRIPTS** / **ARQUIVOS**: abrem os drawers;
 - **REINICIAR**: reinicia o shell ativo;
 - **TERMINAL**: cria uma nova aba/shell;
-- **OPÇÕES**: abre o modal de configurações;
+- **OPÇÕES**: abre o drawer de configurações;
 - **FECHAR**: encerra a aba ativa (desabilitado quando há apenas uma).
 
 ## Como o `pwd` é descoberto
