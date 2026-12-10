@@ -1,0 +1,964 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:window_manager/window_manager.dart';
+import 'package:path/path.dart' as p;
+import 'package:xterm3/xterm.dart' as xterm;
+
+import 'cli.dart';
+import 'files_drawer.dart';
+import 'script_drawer.dart';
+import 'search_dialog.dart';
+import 'script_store.dart';
+import 'settings_dialog.dart';
+import 'settings_store.dart';
+import 'terminal_controller.dart';
+import 'terminal_themes.dart';
+
+Future<void> main(List<String> arguments) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await windowManager.ensureInitialized();
+  final settingsStore = SettingsStore();
+  await settingsStore.load();
+  runApp(
+    TermupApp(
+      initialDirectories: launchDirectories(arguments),
+      settingsStore: settingsStore,
+    ),
+  );
+}
+
+class TermupApp extends StatelessWidget {
+  const TermupApp({
+    super.key,
+    this.initialDirectories = const [],
+    required this.settingsStore,
+  });
+
+  final List<String> initialDirectories;
+  final SettingsStore settingsStore;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Termup',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: Palette.bg,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Palette.accent,
+          brightness: Brightness.dark,
+          surface: Palette.bg,
+        ),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        tooltipTheme: TooltipThemeData(
+          waitDuration: const Duration(milliseconds: 400),
+          padding: const EdgeInsets.all(Space.gap),
+          decoration: BoxDecoration(
+            color: Palette.hover,
+            borderRadius: BorderRadius.circular(Corner.radius),
+            border: Border.all(color: Palette.line),
+          ),
+          textStyle: const TextStyle(fontSize: Type.base, color: Palette.text),
+        ),
+      ),
+      home: TerminalPage(
+        initialDirectories: initialDirectories,
+        settingsStore: settingsStore,
+      ),
+    );
+  }
+}
+
+class TerminalPage extends StatefulWidget {
+  const TerminalPage({
+    super.key,
+    this.initialDirectories = const [],
+    required this.settingsStore,
+  });
+
+  final List<String> initialDirectories;
+  final SettingsStore settingsStore;
+
+  @override
+  State<TerminalPage> createState() => _TerminalPageState();
+}
+
+class _TerminalTab {
+  _TerminalTab({required this.controller});
+
+  final TerminalController controller;
+}
+
+enum _DrawerKind { scripts, files }
+
+class _TerminalPageState extends State<TerminalPage> {
+  final FocusNode _terminalFocus = FocusNode(debugLabel: 'terminal');
+  final xterm.TerminalController _viewController = xterm.TerminalController();
+  final FocusNode _drawerFocus = FocusNode(debugLabel: 'scripts-drawer');
+  final ScriptStore _store = ScriptStore();
+  final List<_TerminalTab> _tabs = [];
+
+  int _activeTab = 0;
+  bool _drawerOpen = false;
+  _DrawerKind _drawerKind = _DrawerKind.scripts;
+  String? _lastWindowTitle;
+  String _searchPattern = '';
+  Color _searchColor = defaultSearchColor;
+  final List<xterm.TerminalHighlight> _searchHighlights = [];
+  final Map<TerminalController, VoidCallback> _bufferListeners = {};
+  Timer? _searchDebounce;
+
+  bool get _isApple => defaultTargetPlatform == TargetPlatform.macOS;
+
+  SettingsStore get _settingsStore => widget.settingsStore;
+  TermupSettings get _settings => widget.settingsStore.settings;
+  TerminalSettings get _terminalSettings => _settings.terminal;
+
+  TerminalController get _controller => _tabs[_activeTab].controller;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.settingsStore.addListener(_onSettingsChanged);
+    unawaited(_store.load());
+
+    final directories = widget.initialDirectories.isEmpty
+        ? [defaultHomeDirectory()]
+        : widget.initialDirectories;
+    for (final directory in directories) {
+      final controller = TerminalController(
+        initialDirectory: directory,
+        shell: _terminalSettings.shell,
+      );
+      controller.addListener(_onShellChanged);
+      _tabs.add(_TerminalTab(controller: controller));
+      _listenToBuffer(controller);
+      unawaited(controller.start());
+    }
+    _syncWindowTitle();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _terminalFocus.requestFocus();
+    });
+  }
+
+  void _onShellChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _syncWindowTitle();
+  }
+
+  void _onSettingsChanged() {
+    for (final tab in _tabs) {
+      tab.controller.setShell(_terminalSettings.shell);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Shows the active tab path in the OS window title bar.
+  void _syncWindowTitle() {
+    final title = _controller.currentDirectory;
+    if (title.isEmpty || title == _lastWindowTitle) return;
+    _lastWindowTitle = title;
+    unawaited(windowManager.setTitle(title).catchError((Object _) {}));
+  }
+
+  @override
+  void dispose() {
+    widget.settingsStore.removeListener(_onSettingsChanged);
+    _searchDebounce?.cancel();
+    for (final entry in _bufferListeners.entries) {
+      entry.key.terminal.removeListener(entry.value);
+    }
+    _bufferListeners.clear();
+    for (final tab in _tabs) {
+      tab.controller.removeListener(_onShellChanged);
+      tab.controller.dispose();
+    }
+    _terminalFocus.dispose();
+    _drawerFocus.dispose();
+    _clearSearchHighlights();
+    _viewController.dispose();
+    super.dispose();
+  }
+
+  void _addTab({String? directory}) {
+    final controller = TerminalController(
+      initialDirectory: directory,
+      shell: _terminalSettings.shell,
+    );
+    controller.addListener(_onShellChanged);
+    final tab = _TerminalTab(controller: controller);
+    _listenToBuffer(controller);
+
+    setState(() {
+      _tabs.add(tab);
+      _activeTab = _tabs.length - 1;
+    });
+    unawaited(controller.start());
+    _syncWindowTitle();
+    _applySearchHighlights();
+    _focusActiveSurface();
+  }
+
+  void _selectTab(int index) {
+    if (index == _activeTab) return;
+    setState(() => _activeTab = index);
+    unawaited(_controller.resolveCurrentDirectory());
+    _syncWindowTitle();
+    _applySearchHighlights();
+    _focusActiveSurface();
+  }
+
+  void _closeTab(int index) {
+    if (_tabs.length <= 1) return;
+    final tab = _tabs[index];
+    tab.controller.removeListener(_onShellChanged);
+    final bufferListener = _bufferListeners.remove(tab.controller);
+    if (bufferListener != null) {
+      tab.controller.terminal.removeListener(bufferListener);
+    }
+
+    setState(() {
+      _tabs.removeAt(index);
+      if (_activeTab > index) _activeTab--;
+      if (_activeTab >= _tabs.length) _activeTab = _tabs.length - 1;
+    });
+
+    tab.controller.dispose();
+    _syncWindowTitle();
+    _applySearchHighlights();
+    _focusActiveSurface();
+  }
+
+  /// Keeps the keyboard where the visible surface is: terminal or drawer.
+  void _focusActiveSurface() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_drawerOpen) {
+        _drawerFocus.requestFocus();
+      } else {
+        _terminalFocus.requestFocus();
+      }
+    });
+  }
+
+  void _closeDrawer() {
+    if (!_drawerOpen) return;
+    setState(() => _drawerOpen = false);
+    _terminalFocus.requestFocus();
+  }
+
+  void _toggleDrawer(_DrawerKind kind) {
+    if (_drawerOpen && _drawerKind == kind) {
+      _closeDrawer();
+      return;
+    }
+    setState(() {
+      _drawerOpen = true;
+      _drawerKind = kind;
+    });
+    unawaited(_controller.resolveCurrentDirectory());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _drawerOpen) _drawerFocus.requestFocus();
+    });
+  }
+
+  /// Intercepts keys before xterm turns them into terminal input.
+  KeyEventResult _handleTerminalKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (_drawerOpen) {
+        _closeDrawer();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+
+    final keyboard = HardwareKeyboard.instance;
+    final modifier = _isApple
+        ? keyboard.isMetaPressed
+        : keyboard.isControlPressed;
+    if (!modifier || !keyboard.isShiftPressed) return KeyEventResult.ignored;
+
+    if (event.logicalKey == LogicalKeyboardKey.keyE) {
+      _toggleDrawer(_DrawerKind.scripts);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.keyR) {
+      unawaited(_controller.restart());
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Future<void> _showTerminalMenu(
+    TapUpDetails details,
+    xterm.CellOffset offset,
+  ) async {
+    final terminal = _controller.terminal;
+    final selection = _viewController.selectionFor(terminal.buffer);
+    final hasSelection = selection != null;
+
+    const menuWidth = 240.0;
+    const menuHeight = 10 * 48.0 + 2 + 16;
+    final media = MediaQuery.sizeOf(context);
+    final left = math.max(
+      Space.gap,
+      math.min(details.globalPosition.dx, media.width - menuWidth - Space.gap),
+    );
+    final top = math.max(
+      Space.gap,
+      math.min(
+        details.globalPosition.dy,
+        media.height - menuHeight - Space.gap,
+      ),
+    );
+
+    final action = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Menu',
+      barrierColor: Colors.transparent,
+      transitionDuration: Duration.zero,
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        return Focus(
+          autofocus: true,
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              Navigator.of(dialogContext).pop();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                child: _TerminalMenu(
+                  hasSelection: hasSelection,
+                  canCloseTab: _tabs.length > 1,
+                  onAction: (value) => Navigator.of(dialogContext).pop(value),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          child,
+    );
+
+    if (!mounted) return;
+    if (action == null) {
+      _terminalFocus.requestFocus();
+      return;
+    }
+
+    switch (action) {
+      case 'copy':
+        if (selection != null) {
+          final text = terminal.buffer.getText(selection, true);
+          if (text.isNotEmpty) {
+            await Clipboard.setData(ClipboardData(text: text));
+          }
+        }
+        _terminalFocus.requestFocus();
+      case 'paste':
+        final data = await Clipboard.getData(Clipboard.kTextPlain);
+        final text = data?.text;
+        if (text != null && text.isNotEmpty) {
+          terminal.paste(text);
+        }
+        _terminalFocus.requestFocus();
+      case 'clear':
+        // Ctrl+L clears the screen and redraws the prompt at the top;
+        // erase the scrollback so the old output is gone from the buffer too.
+        _controller.write('\x0c');
+        terminal.eraseScrollbackOnly();
+        _viewController.clearSelection();
+        _terminalFocus.requestFocus();
+      case 'search':
+        await _openSearch();
+        if (mounted) _terminalFocus.requestFocus();
+      case 'scripts':
+        _toggleDrawer(_DrawerKind.scripts);
+      case 'files':
+        _toggleDrawer(_DrawerKind.files);
+      case 'restart':
+        unawaited(_controller.restart());
+        _terminalFocus.requestFocus();
+      case 'new':
+        _addTab();
+      case 'options':
+        await _openOptions();
+        if (mounted) _terminalFocus.requestFocus();
+      case 'close':
+        _closeTab(_activeTab);
+    }
+  }
+
+  Future<void> _openOptions() async {
+    final updated = await showOptionsDialog(context, initial: _settings);
+    if (!mounted || updated == null) return;
+    await _settingsStore.save(updated);
+    if (!mounted) return;
+    final error = _settingsStore.error;
+    if (error != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  void _listenToBuffer(TerminalController controller) {
+    void listener() {
+      if (!mounted || _tabs.isEmpty) return;
+      if (identical(controller, _controller)) _scheduleSearchReapply();
+    }
+
+    controller.terminal.addListener(listener);
+    _bufferListeners[controller] = listener;
+  }
+
+  void _scheduleSearchReapply() {
+    if (_searchPattern.isEmpty) return;
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) _applySearchHighlights();
+    });
+  }
+
+  Future<void> _openSearch() async {
+    final query = await showSearchDialog(
+      context,
+      initialPattern: _searchPattern,
+      initialColor: _searchColor,
+    );
+    if (!mounted || query == null) return;
+    _searchPattern = query.pattern;
+    _searchColor = query.color;
+    _applySearchHighlights();
+  }
+
+  void _applySearchHighlights() {
+    _clearSearchHighlights();
+    final pattern = _searchPattern;
+    if (pattern.isEmpty) return;
+
+    final RegExp regex;
+    try {
+      regex = RegExp(pattern);
+    } catch (_) {
+      return;
+    }
+
+    final terminal = _controller.terminal;
+    final buffer = terminal.buffer;
+    for (var y = 0; y < buffer.height; y++) {
+      final line = buffer.lines[y];
+      if (line.length == 0) continue;
+      if (!regex.hasMatch(line.getText())) continue;
+
+      _searchHighlights.add(
+        _viewController.highlight(
+          p1: buffer.createAnchor(0, y),
+          p2: buffer.createAnchor(line.length, y),
+          color: _searchColor.withValues(alpha: 0.35),
+        ),
+      );
+    }
+  }
+
+  void _clearSearchHighlights() {
+    for (final highlight in _searchHighlights) {
+      highlight.dispose();
+    }
+    _searchHighlights.clear();
+  }
+
+  void _applyPathToShell(String path) {
+    _controller.changeDirectory(path);
+  }
+
+  void _runScript(ScriptEntry script) {
+    _controller.runScript(script);
+    if (script.context == RunContext.pwd) {
+      unawaited(_controller.resolveCurrentDirectory());
+    }
+    _closeDrawer();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    final terminalSettings = _terminalSettings;
+    final terminalTheme = terminalThemePreset(
+      terminalSettings.colorScheme,
+    ).theme;
+    final shellDown = !controller.isRunning && controller.exitCode != null;
+
+    return Scaffold(
+      backgroundColor: Palette.bg,
+      body: CallbackShortcuts(
+        bindings: {
+          SingleActivator(
+            LogicalKeyboardKey.keyE,
+            control: !_isApple,
+            meta: _isApple,
+            shift: true,
+          ): () =>
+              _toggleDrawer(_DrawerKind.scripts),
+          SingleActivator(
+            LogicalKeyboardKey.keyR,
+            control: !_isApple,
+            meta: _isApple,
+            shift: true,
+          ): controller.restart,
+          if (_drawerOpen)
+            const SingleActivator(LogicalKeyboardKey.escape): _closeDrawer,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Column(
+            children: [
+              _TabBar(
+                tabs: _tabs,
+                activeIndex: _activeTab,
+                onSelect: _selectTab,
+              ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final drawerWidth = math.min(720.0, constraints.maxWidth);
+                    return Stack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.hardEdge,
+                      children: [
+                        Container(
+                          color: terminalTheme.background,
+                          padding: const EdgeInsets.all(Space.pad),
+                          child: xterm.TerminalView(
+                            controller.terminal,
+                            key: ValueKey(controller),
+                            controller: _viewController,
+                            theme: terminalTheme,
+                            textStyle: xterm.TerminalStyle(
+                              fontSize: terminalSettings.fontSize,
+                              height: 1.15,
+                              fontFamily: terminalSettings.fontFamily,
+                              fontFamilyFallback: const [
+                                'DejaVu Sans Mono',
+                                'Menlo',
+                                'Consolas',
+                                'Liberation Mono',
+                              ],
+                            ),
+                            padding: EdgeInsets.zero,
+                            focusNode: _terminalFocus,
+                            autofocus: false,
+                            onKeyEvent: _handleTerminalKey,
+                            onSecondaryTapUp: _showTerminalMenu,
+                          ),
+                        ),
+                        if (shellDown)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: Space.pad,
+                            child: Center(
+                              child: _ExitPill(
+                                code: controller.exitCode!,
+                                onRestart: controller.restart,
+                              ),
+                            ),
+                          ),
+                        AnimatedOpacity(
+                          duration: const Duration(milliseconds: 180),
+                          opacity: _drawerOpen ? 1 : 0,
+                          child: IgnorePointer(
+                            ignoring: !_drawerOpen,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.click,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _closeDrawer,
+                                child: ColoredBox(
+                                  color: Colors.black.withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        AnimatedPositioned(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          top: 0,
+                          bottom: 0,
+                          width: drawerWidth,
+                          right: _drawerOpen ? 0 : -drawerWidth,
+                          child: IgnorePointer(
+                            ignoring: !_drawerOpen,
+                            child: ExcludeFocus(
+                              excluding: !_drawerOpen,
+                              child: Focus(
+                                focusNode: _drawerFocus,
+                                child: _drawerKind == _DrawerKind.scripts
+                                    ? ScriptDrawer(
+                                        store: _store,
+                                        visible: _drawerOpen,
+                                        onRun: _runScript,
+                                      )
+                                    : FilesDrawer(
+                                        initialPath:
+                                            controller.currentDirectory,
+                                        visible: _drawerOpen,
+                                        onApplyPath: _applyPathToShell,
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Material tab strip above the toolbar. Each tab owns its own pty/shell.
+class _TabBar extends StatelessWidget {
+  const _TabBar({
+    required this.tabs,
+    required this.activeIndex,
+    required this.onSelect,
+  });
+
+  final List<_TerminalTab> tabs;
+  final int activeIndex;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Palette.tabBar,
+      child: Container(
+        width: double.infinity,
+        height: 40,
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Palette.line)),
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < tabs.length; i++) ...[
+                _TabChip(
+                  path: tabs[i].controller.currentDirectory,
+                  active: i == activeIndex,
+                  onTap: () => onSelect(i),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabChip extends StatefulWidget {
+  const _TabChip({
+    required this.path,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String path;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  State<_TabChip> createState() => _TabChipState();
+}
+
+class _TabChipState extends State<_TabChip> {
+  static const double maxLabelWidth = 280;
+  static const double minWidth = 256;
+
+  bool _hover = false;
+
+  String get _label {
+    final name = p.basename(widget.path);
+    return name.isEmpty ? widget.path : name;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = _label;
+    final active = widget.active;
+    final style = TextStyle(
+      fontSize: Type.base,
+      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+      fontFamily: Palette.mono,
+      color: active || _hover ? Palette.text : Palette.muted,
+    );
+
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: maxLabelWidth);
+    final labelWidth = painter.width;
+    painter.dispose();
+
+    final tabWidth = math.max(minWidth, labelWidth + Space.gap * 2);
+
+    return Tooltip(
+      message: widget.path,
+      waitDuration: const Duration(milliseconds: 500),
+      child: SizedBox(
+        width: tabWidth,
+        height: 40,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: InkWell(
+                onTap: widget.onTap,
+                onHover: (value) => setState(() => _hover = value),
+                mouseCursor: SystemMouseCursors.click,
+                hoverColor: Palette.tabHover,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.gap),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: maxLabelWidth,
+                      ),
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 120),
+                        style: style,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (active)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Container(height: 4, color: Palette.accent),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TerminalMenu extends StatelessWidget {
+  const _TerminalMenu({
+    required this.hasSelection,
+    required this.canCloseTab,
+    required this.onAction,
+  });
+
+  final bool hasSelection;
+  final bool canCloseTab;
+  final ValueChanged<String> onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Palette.surface,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: const BorderSide(color: Palette.line),
+      ),
+      child: Container(
+        width: 240,
+        padding: const EdgeInsets.symmetric(vertical: Space.gap),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _MenuAction(
+              icon: Icons.copy_rounded,
+              label: 'COPIAR',
+              enabled: hasSelection,
+              onTap: () => onAction('copy'),
+            ),
+            _MenuAction(
+              icon: Icons.content_paste_rounded,
+              label: 'COLAR',
+              onTap: () => onAction('paste'),
+            ),
+            _MenuAction(
+              icon: Icons.clear_all_rounded,
+              label: 'LIMPAR',
+              onTap: () => onAction('clear'),
+            ),
+            _MenuAction(
+              icon: Icons.search_rounded,
+              label: 'PESQUISAR',
+              onTap: () => onAction('search'),
+            ),
+            const Divider(height: 1, thickness: 1, color: Palette.line),
+            _MenuAction(
+              icon: Icons.bolt_rounded,
+              label: 'SCRIPTS',
+              onTap: () => onAction('scripts'),
+            ),
+            _MenuAction(
+              icon: Icons.folder_outlined,
+              label: 'ARQUIVOS',
+              onTap: () => onAction('files'),
+            ),
+            const Divider(height: 1, thickness: 1, color: Palette.line),
+            _MenuAction(
+              icon: Icons.restart_alt_rounded,
+              label: 'REINICIAR',
+              onTap: () => onAction('restart'),
+            ),
+            _MenuAction(
+              icon: Icons.terminal_rounded,
+              label: 'TERMINAL',
+              onTap: () => onAction('new'),
+            ),
+            _MenuAction(
+              icon: Icons.settings_rounded,
+              label: 'OPÇÕES',
+              onTap: () => onAction('options'),
+            ),
+            _MenuAction(
+              icon: Icons.close_rounded,
+              label: 'FECHAR',
+              enabled: canCloseTab,
+              onTap: () => onAction('close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuAction extends StatelessWidget {
+  const _MenuAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.enabled = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = enabled
+        ? Palette.text
+        : Palette.muted.withValues(alpha: 0.35);
+    return InkWell(
+      onTap: enabled ? onTap : null,
+      mouseCursor: enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      hoverColor: Palette.hover,
+      child: SizedBox(
+        height: 48,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+          child: Row(
+            children: [
+              Icon(icon, size: IconSize.base, color: color),
+              const SizedBox(width: Space.gap),
+              Text(
+                label,
+                style: TextStyle(fontSize: Type.base, color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExitPill extends StatelessWidget {
+  const _ExitPill({required this.code, required this.onRestart});
+
+  final int code;
+  final VoidCallback onRestart;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(Space.pad),
+      decoration: BoxDecoration(
+        color: Palette.hover,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: Palette.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.power_settings_new_rounded,
+            size: IconSize.base,
+            color: Palette.danger,
+          ),
+          const SizedBox(width: Space.gap),
+          Text(
+            'shell encerrado · $code',
+            style: const TextStyle(
+              fontSize: Type.base,
+              fontFamily: Palette.mono,
+              color: Palette.muted,
+            ),
+          ),
+          const SizedBox(width: Space.pad),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: onRestart,
+              child: const Text(
+                'REINICIAR',
+                style: TextStyle(fontSize: Type.base, color: Palette.accent),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

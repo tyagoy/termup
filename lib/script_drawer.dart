@@ -1,0 +1,880 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+
+import 'script_store.dart';
+
+/// Shared colors, kept in one place so the UI stays quiet.
+abstract final class Palette {
+  static const Color bg = Color(0xFF0B0E13);
+  static const Color panel = Color(0xFF11151C);
+  static const Color tabBar = Color(0xFF1C232C);
+  static const Color tabHover = Color(0xFF2A333F);
+  static const Color barHover = Color(0xFF232B35);
+  static const Color surface = Color(0xFF151A22);
+  static const Color hover = Color(0xFF1A212B);
+  static const Color line = Color(0xFF1F2733);
+  static const Color text = Color(0xFFD7DEE8);
+  static const Color muted = Color(0xFF78839A);
+  static const Color accent = Color(0xFF7DD3FC);
+  static const Color danger = Color(0xFFE06C75);
+  static const String mono = 'monospace';
+}
+
+/// Global spacing tokens.
+abstract final class Space {
+  /// Padding padrão.
+  static const double pad = 16;
+
+  /// Margem / gap padrão.
+  static const double gap = 8;
+}
+
+/// Global font size token.
+abstract final class Type {
+  static const double base = 16;
+}
+
+/// Global corner radius token.
+abstract final class Corner {
+  static const double radius = 8;
+}
+
+/// Icon size token.
+abstract final class IconSize {
+  static const double base = 24;
+}
+
+/// Right-side drawer with the script catalog: create, edit, delete and run.
+///
+/// It is rendered inline in the page stack; the page animates it in/out and
+/// paints the scrim behind it.
+class ScriptDrawer extends StatefulWidget {
+  const ScriptDrawer({
+    super.key,
+    required this.store,
+    required this.visible,
+    required this.onRun,
+  });
+
+  final ScriptStore store;
+  final bool visible;
+  final ValueChanged<ScriptEntry> onRun;
+
+  @override
+  State<ScriptDrawer> createState() => _ScriptDrawerState();
+}
+
+class _ScriptDrawerState extends State<ScriptDrawer> {
+  @override
+  void initState() {
+    super.initState();
+    widget.store.addListener(_onStoreChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _create() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _ScriptFormDialog(store: widget.store),
+    );
+  }
+
+  Future<void> _edit(ScriptEntry entry) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _ScriptFormDialog(store: widget.store, initial: entry),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Palette.panel,
+      elevation: 24,
+      shadowColor: Colors.black,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _header(),
+          Expanded(child: _body()),
+        ],
+      ),
+    );
+  }
+
+  Widget _header() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        Space.pad,
+        Space.gap,
+        Space.gap,
+        Space.gap,
+      ),
+      decoration: const BoxDecoration(
+        color: Palette.surface,
+        border: Border(bottom: BorderSide(color: Palette.line)),
+      ),
+      child: Row(
+        children: [
+          const Spacer(),
+          _HeaderIconButton(
+            icon: Icons.add_rounded,
+            tooltip: 'Criar Script',
+            onTap: _create,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body() {
+    if (!widget.store.isLoaded) {
+      return const Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: Space.gap),
+      children: [
+        if (widget.store.error != null) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+            child: _errorBanner(),
+          ),
+          const SizedBox(height: Space.gap),
+        ],
+        _scriptsSection(),
+      ],
+    );
+  }
+
+  Widget _errorBanner() {
+    return Container(
+      padding: const EdgeInsets.all(Space.pad),
+      decoration: BoxDecoration(
+        color: Palette.surface,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: Palette.danger.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            size: IconSize.base,
+            color: Palette.danger,
+          ),
+          const SizedBox(width: Space.gap),
+          Expanded(
+            child: Text(
+              widget.store.error!,
+              style: const TextStyle(
+                fontSize: Type.base,
+                color: Palette.danger,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _scriptsSection() {
+    final entries = widget.store.entries;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (entries.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(Space.pad),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.playlist_add_rounded,
+                  size: IconSize.base,
+                  color: Palette.muted.withValues(alpha: 0.45),
+                ),
+                const SizedBox(height: Space.gap),
+                const Text(
+                  'Nenhum Script',
+                  style: TextStyle(fontSize: Type.base, color: Palette.muted),
+                ),
+                const SizedBox(height: Space.gap),
+                Text(
+                  'use o botão + para cadastrar nome e caminho.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    height: 1.4,
+                    color: Palette.muted.withValues(alpha: 0.55),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0)
+              const Divider(height: 1, thickness: 1, color: Palette.line),
+            _ScriptRow(
+              entry: entries[i],
+              visible: widget.visible,
+              onRun: () => widget.onRun(entries[i]),
+              onEdit: () => _edit(entries[i]),
+            ),
+          ],
+      ],
+    );
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        hoverColor: Palette.hover,
+        child: Padding(
+          padding: const EdgeInsets.all(Space.gap),
+          child: Icon(icon, size: IconSize.base, color: Palette.muted),
+        ),
+      ),
+    );
+  }
+}
+
+class _ScriptRow extends StatefulWidget {
+  const _ScriptRow({
+    required this.entry,
+    required this.visible,
+    required this.onRun,
+    required this.onEdit,
+  });
+
+  final ScriptEntry entry;
+  final bool visible;
+  final VoidCallback onRun;
+  final VoidCallback onEdit;
+
+  @override
+  State<_ScriptRow> createState() => _ScriptRowState();
+}
+
+class _ScriptRowState extends State<_ScriptRow> {
+  bool _hover = false;
+
+  @override
+  void didUpdateWidget(covariant _ScriptRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible && !widget.visible && _hover) {
+      _hover = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hovered = _hover && widget.visible;
+    return Tooltip(
+      message: widget.entry.path,
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: widget.onRun,
+        onHover: (value) => setState(() => _hover = value),
+        mouseCursor: SystemMouseCursors.click,
+        hoverColor: Palette.hover,
+        child: Padding(
+          padding: const EdgeInsets.only(left: Space.gap),
+          child: Row(
+            children: [
+              Icon(
+                Icons.bolt_rounded,
+                size: IconSize.base,
+                color: hovered ? Palette.accent : Palette.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: Text(
+                  widget.entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    height: 1.2,
+                    fontFamily: Palette.mono,
+                    fontWeight: FontWeight.w600,
+                    color: hovered
+                        ? Palette.text
+                        : Palette.text.withValues(alpha: 0.85),
+                  ),
+                ),
+              ),
+              Tooltip(
+                message: 'Editar',
+                child: InkWell(
+                  onTap: widget.onEdit,
+                  mouseCursor: SystemMouseCursors.click,
+                  borderRadius: BorderRadius.circular(Corner.radius),
+                  hoverColor: Palette.hover,
+                  child: Padding(
+                    padding: const EdgeInsets.all(Space.gap),
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      size: IconSize.base,
+                      color: Palette.muted,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Form used for both creating and editing an entry.
+class _ScriptFormDialog extends StatefulWidget {
+  const _ScriptFormDialog({required this.store, this.initial});
+
+  final ScriptStore store;
+  final ScriptEntry? initial;
+
+  @override
+  State<_ScriptFormDialog> createState() => _ScriptFormDialogState();
+}
+
+class _ScriptFormDialogState extends State<_ScriptFormDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.initial?.name ?? '',
+  );
+  late final TextEditingController _path = TextEditingController(
+    text: widget.initial?.path ?? '',
+  );
+  final FocusNode _pathFocus = FocusNode();
+  late RunContext _context = widget.initial?.context ?? RunContext.pwd;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _path.dispose();
+    _pathFocus.dispose();
+    super.dispose();
+  }
+
+  void _fail(String message) {
+    setState(() {
+      _saving = false;
+      _error = message;
+    });
+  }
+
+  bool _fileExists(String path) {
+    try {
+      return FileStat.statSync(path).type == FileSystemEntityType.file;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _samePath(String a, String b) {
+    final left = p.normalize(a);
+    final right = p.normalize(b);
+    return Platform.isWindows
+        ? left.toLowerCase() == right.toLowerCase()
+        : left == right;
+  }
+
+  Future<void> _delete() async {
+    final entry = widget.initial;
+    if (entry == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DeleteScriptDialog(entry: entry),
+    );
+    if (confirmed != true) return;
+
+    await widget.store.delete(entry);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    final rawPath = _path.text.trim();
+
+    if (name.isEmpty) return _fail('informe um nome');
+    if (rawPath.isEmpty) return _fail('informe o caminho do arquivo');
+
+    final path = expandScriptPath(rawPath);
+    if (!p.isAbsolute(path)) {
+      return _fail('use um caminho absoluto ou ~/...');
+    }
+    if (!_fileExists(path)) {
+      return _fail('arquivo não encontrado');
+    }
+
+    final currentId = widget.initial?.id;
+    for (final entry in widget.store.entries) {
+      if (entry.id == currentId) continue;
+      if (entry.name.toLowerCase() == name.toLowerCase()) {
+        return _fail('já existe um script com esse nome');
+      }
+      if (_samePath(entry.path, path)) {
+        return _fail('esse caminho já está cadastrado');
+      }
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      if (widget.initial == null) {
+        await widget.store.create(name: name, path: path, context: _context);
+      } else {
+        await widget.store.update(
+          widget.initial!.copyWith(name: name, path: path, context: _context),
+        );
+      }
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'não foi possível salvar';
+        });
+      }
+    }
+  }
+
+  InputDecoration _input(String hint) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: const BorderSide(color: Palette.line),
+    );
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: Palette.bg,
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: Type.base,
+        fontFamily: Palette.mono,
+        color: Palette.muted.withValues(alpha: 0.45),
+      ),
+      contentPadding: const EdgeInsets.all(Space.pad),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: const BorderSide(color: Palette.accent),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.initial != null;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: Palette.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: const BorderSide(color: Palette.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                editing ? 'Editar Script' : 'Novo Script',
+                style: const TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: Palette.text,
+                ),
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _FieldLabel('Nome'),
+                  const SizedBox(height: Space.gap),
+                  TextField(
+                    controller: _name,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => _pathFocus.requestFocus(),
+                    style: const TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: Palette.text,
+                    ),
+                    decoration: _input('ex.: deploy'),
+                  ),
+                  const SizedBox(height: Space.pad),
+                  const _FieldLabel('Caminho do Arquivo'),
+                  const SizedBox(height: Space.gap),
+                  TextField(
+                    controller: _path,
+                    focusNode: _pathFocus,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _save(),
+                    style: const TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: Palette.text,
+                    ),
+                    decoration: _input('/home/eu/bin/deploy.sh'),
+                  ),
+                  const SizedBox(height: Space.pad),
+                  const _FieldLabel('Contexto'),
+                  const SizedBox(height: Space.gap),
+                  _ContextSelect(
+                    value: _context,
+                    onChanged: (value) => setState(() => _context = value),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: Space.pad),
+                    Text(
+                      _error!,
+                      style: const TextStyle(
+                        fontSize: Type.base,
+                        color: Palette.danger,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  if (editing) ...[
+                    Expanded(
+                      child: _DialogButton(label: 'EXCLUIR', onTap: _delete),
+                    ),
+                    const SizedBox(width: Space.gap),
+                  ],
+                  Expanded(
+                    child: _DialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _DialogButton(
+                      label: _saving ? 'SALVANDO' : 'SALVAR',
+                      onTap: _saving ? null : _save,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DeleteScriptDialog extends StatelessWidget {
+  const _DeleteScriptDialog({required this.entry});
+
+  final ScriptEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: Palette.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: const BorderSide(color: Palette.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: const Text(
+                'Excluir Script',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: Palette.text,
+                ),
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Remover "${entry.name}" da lista?',
+                    style: const TextStyle(
+                      fontSize: Type.base,
+                      height: 1.5,
+                      color: Palette.text,
+                    ),
+                  ),
+                  const SizedBox(height: Space.gap),
+                  const Text(
+                    'o arquivo no disco não é apagado.',
+                    style: TextStyle(fontSize: Type.base, color: Palette.muted),
+                  ),
+                  const SizedBox(height: Space.gap),
+                  Text(
+                    entry.path,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      height: 1.4,
+                      fontFamily: Palette.mono,
+                      color: Palette.muted.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, thickness: 1, color: Palette.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  _DialogButton(
+                    label: 'CANCELAR',
+                    onTap: () => Navigator.of(context).pop(false),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  _DialogButton(
+                    label: 'EXCLUIR',
+                    onTap: () => Navigator.of(context).pop(true),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ContextSelect extends StatelessWidget {
+  const _ContextSelect({required this.value, required this.onChanged});
+
+  final RunContext value;
+  final ValueChanged<RunContext> onChanged;
+
+  IconData get _icon =>
+      value == RunContext.pwd ? Icons.terminal_rounded : Icons.folder_outlined;
+
+  String get _description => value == RunContext.pwd
+      ? 'Executa no diretório atual do shell'
+      : 'Executa dentro da pasta do script';
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<RunContext>(
+      initialValue: value,
+      onSelected: onChanged,
+      tooltip: 'Selecionar Contexto',
+      padding: EdgeInsets.zero,
+      position: PopupMenuPosition.under,
+      color: Palette.surface,
+      elevation: 16,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: const BorderSide(color: Palette.line),
+      ),
+      constraints: const BoxConstraints(minWidth: 400),
+      itemBuilder: (context) => [
+        _item(
+          RunContext.pwd,
+          Icons.terminal_rounded,
+          'Executa no diretório atual do shell',
+        ),
+        _item(
+          RunContext.scriptDirectory,
+          Icons.folder_outlined,
+          'Executa dentro da pasta do script',
+        ),
+      ],
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Container(
+          padding: const EdgeInsets.all(Space.pad),
+          decoration: BoxDecoration(
+            color: Palette.bg,
+            borderRadius: BorderRadius.circular(Corner.radius),
+            border: Border.all(color: Palette.line),
+          ),
+          child: Row(
+            children: [
+              Icon(_icon, size: IconSize.base, color: Palette.muted),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: Text(
+                  _description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: Type.base,
+                    height: 1,
+                    color: Palette.text,
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.expand_more_rounded,
+                size: IconSize.base,
+                color: Palette.muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<RunContext> _item(
+    RunContext option,
+    IconData icon,
+    String label,
+  ) {
+    final selected = option == value;
+    return PopupMenuItem<RunContext>(
+      value: option,
+      height: 48,
+      mouseCursor: SystemMouseCursors.click,
+      child: Row(
+        children: [
+          Icon(icon, size: IconSize.base, color: Palette.muted),
+          const SizedBox(width: Space.gap),
+          Expanded(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: Type.base, color: Palette.text),
+            ),
+          ),
+          if (selected)
+            const Icon(
+              Icons.check_rounded,
+              size: IconSize.base,
+              color: Palette.accent,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: Type.base,
+        fontWeight: FontWeight.w600,
+        color: Palette.muted,
+      ),
+    );
+  }
+}
+
+class _DialogButton extends StatelessWidget {
+  const _DialogButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onTap,
+      style:
+          OutlinedButton.styleFrom(
+            foregroundColor: Palette.text,
+            disabledForegroundColor: Palette.muted.withValues(alpha: 0.35),
+            side: const BorderSide(color: Palette.line),
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Corner.radius),
+            ),
+            textStyle: const TextStyle(
+              fontSize: Type.base,
+              fontWeight: FontWeight.w500,
+            ),
+          ).copyWith(
+            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+          ),
+      child: Text(label),
+    );
+  }
+}

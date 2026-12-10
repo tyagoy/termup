@@ -1,0 +1,314 @@
+# Termup
+
+Emulador de terminal minimalista para Flutter Desktop (Linux, Windows e macOS),
+com abas de shells independentes, menu de contexto no terminal e drawers para
+scripts e arquivos.
+
+- Emulação VT100/ANSI com [`xterm3`](https://pub.dev/packages/xterm3)
+  (`TerminalView`).
+- Shell real via [`flutter_pty`](https://pub.dev/packages/flutter_pty), com
+  `onResize` ligado ao pty (o terminal acompanha o tamanho da janela).
+- Catálogo persistido em JSON, com criação, edição e exclusão.
+
+## Ícone
+
+O ícone do app está em `assets/icon/termup.svg` (fonte vetorial) e
+`assets/icon/termup.png`. No Linux o runner aplica o ícone à janela (X11) e o
+GNOME/Wayland associa a janela ao `.desktop` de mesmo app ID; no Windows o
+`.ico` está em `windows/runner/resources/app_icon.ico`; no macOS os tamanhos de
+`AppIcon.appiconset` são gerados a partir do mesmo desenho.
+
+### Ícone no GNOME (Linux)
+
+No GNOME/Wayland o ícone não é lido apenas do binário: o sistema associa a
+janela ao arquivo `.desktop` cujo nome é igual ao app ID (`com.termup.termup`).
+Para registrar o app e o ícone no seu usuário, depois de compilar a versão
+release rode:
+
+```sh
+tool/install_linux.sh
+```
+
+Ele copia o bundle para `~/.local/opt/termup`, cria o link
+`~/.local/bin/termup`, instala `com.termup.termup.desktop` em
+`~/.local/share/applications`, os ícones em `~/.local/share/icons/hicolor` e a
+extensão do Nautilus em `~/.local/share/nautilus-python/extensions`.
+O bundle também já leva `share/applications` e `share/icons` para quem for
+empacotar o app.
+
+### Abrir no Termup pelo Nautilus
+
+Com `nautilus-python` instalado (`python3-nautilus` no Ubuntu/Debian,
+`nautilus-python` no Fedora ou `python-nautilus` no Arch), o menu de contexto do
+Nautilus ganha a opção **Abrir no TermUp**:
+
+- no fundo da pasta atual: abre o Termup naquela pasta;
+- sobre uma pasta selecionada: abre o Termup nela;
+- sobre arquivos: abre o Termup na pasta que contém os arquivos;
+- com várias pastas selecionadas: abre uma aba para cada pasta.
+
+Depois de instalar ou atualizar a extensão, reinicie o Nautilus uma vez:
+
+```sh
+nautilus -q
+```
+
+O app também aceita o caminho pela linha de comando, então a extensão (ou
+qualquer outro atalho) pode usar:
+
+```sh
+termup --directory /caminho/da/pasta
+```
+
+## Rodar
+
+```sh
+flutter pub get
+
+flutter run -d linux
+flutter run -d windows
+flutter run -d macos
+```
+
+Requisitos: Flutter 3.22+ (Dart 3.4+). No Linux, o toolchain padrão do
+`flutter doctor` (clang, cmake, ninja, pkg-config, libgtk-3-dev). No Windows, o
+toolchain do Visual Studio com "Desktop development with C++".
+
+## Estrutura
+
+```
+lib/
+  main.dart               # app, abas, menu de contexto, TerminalView, atalhos
+  terminal_controller.dart# pty + Terminal, shells, PWD, montagem dos comandos
+  script_store.dart       # catálogo CRUD persistido em scripts.json
+  script_drawer.dart      # drawer de scripts, formulários e lista
+  files_drawer.dart       # drawer de arquivos (navegação de pastas)
+  search_dialog.dart      # modal de pesquisa com expressão regular
+  settings_store.dart     # configurações persistidas em settings.json
+  settings_dialog.dart    # modal Opções (Interface, Terminal, Integração)
+  terminal_themes.dart    # presets de cores do terminal
+  cli.dart                # pastas iniciais recebidas pela linha de comando
+linux/nautilus-python/termup.py # extensão "Abrir no TermUp" do Nautilus
+tool/install_linux.sh     # instala bundle, ícone, .desktop e extensão
+example_scripts/          # scripts de exemplo para cadastrar
+test/
+  widget_test.dart        # comandos gerados nos dois contextos
+  script_store_test.dart  # CRUD e garantia de que os arquivos não são tocados
+  settings_store_test.dart# persistência e normalização das configurações
+  cli_test.dart           # leitura dos caminhos passados ao app
+  pty_smoke_test.dart     # integração real (opt-in, veja abaixo)
+```
+
+## Catálogo de scripts (CRUD)
+
+Cada item do catálogo tem **nome**, **caminho do arquivo** e o **contexto de
+execução** (`pwd` ou `script`). O formulário ocupa 100% da largura disponível,
+limitado a 720 px. O catálogo fica em:
+
+```
+~/.config/termup/scripts.json
+```
+
+No drawer:
+
+- **novo**: informa nome, caminho (absoluto ou `~/...`) e o contexto de
+  execução de um arquivo que já existe;
+- **editar** (ícone de lápis): troca nome, caminho e/ou contexto; o próprio
+  formulário de edição tem o botão **EXCLUIR**;
+- **excluir** (ícone de lixeira): remove o item da lista, com confirmação;
+- **clicar no item**: envia o comando do script para o pty ativo, usando o
+  contexto gravado naquele registro.
+
+Validações: nome obrigatório, caminho absoluto ou `~/...`, arquivo precisa
+existir e não pode haver nome ou caminho duplicado.
+
+### Os arquivos reais não são tocados
+
+Criar, editar e excluir alteram **somente** o `scripts.json`. O app nunca cria,
+sobrescreve ou apaga o arquivo apontado:
+
+- excluir um item não apaga o script do disco;
+- editar troca apenas nome/caminho do cadastro, nunca o conteúdo;
+- o formulário e a confirmação de exclusão avisam isso explicitamente.
+
+Os testes em `test/script_store_test.dart` criam um arquivo real, fazem
+create/update/delete e verificam que conteúdo e existência permanecem intactos.
+
+### Migração da pasta antiga
+
+Na primeira execução, se `scripts.json` ainda não existe, o catálogo antigo de
+`~/.config/flutter_term/scripts.json` é copiado e os arquivos de
+`~/.config/flutter_term/scripts` são importados **uma única vez** (nome = nome
+do arquivo sem extensão). Depois disso a pasta não é mais lida: a fonte de
+verdade passa a ser o catálogo em `~/.config/termup`.
+
+Exemplo do arquivo:
+
+```json
+{
+  "version": 1,
+  "scripts": [
+    {
+      "id": "s1700000000000000_0",
+      "name": "deploy",
+      "path": "/home/eu/bin/deploy.sh",
+      "context": "script"
+    }
+  ]
+}
+```
+
+## Abas de terminal
+
+A faixa no topo tem uma aba por shell, no estilo Material: abas compactas
+alinhadas à esquerda e indicador inferior na aba ativa, com altura de 40 px. O
+texto da aba mostra o **nome da pasta atual** do shell (o caminho completo
+aparece no tooltip), atualizado após cada comando. Novas abas são criadas pela
+opção **TERMINAL** do menu de contexto.
+
+Cada aba tem um **pty/shell independente**; clicar em uma aba alterna o terminal
+visível e mantém o buffer de cada shell. A aba ativa é fechada pela opção
+**FECHAR** do menu de contexto (desabilitada quando há apenas uma aba).
+
+A **barra de título da janela** mostra o caminho completo da aba ativa e
+acompanha o `cd` do shell e a troca de abas.
+
+Executar scripts, **REINICIAR** e o foco do teclado atuam sempre na aba ativa.
+
+## Drawer de scripts (à direita)
+
+Ocupa 100% da largura disponível, limitado a **720 px**. Abre pela opção
+**SCRIPTS** do menu de contexto ou por `Ctrl+Shift+E`; fecha com `Esc` ou
+clicando no scrim.
+Ele entra deslizando da direita e o terminal continua visível (escurecido)
+atrás.
+
+Estrutura, inspirada em um painel lateral de dashboard:
+
+- cabeçalho com o botão **adicionar** (o botão atualizar foi removido; a lista se
+  atualiza sozinha quando a pasta muda);
+- lista com uma linha por script (ícone de event, nome e botão de configurações),
+  separadas por divisórias; clique na linha executa, o botão de configurações abre
+  direto o modal de edição e o caminho aparece no tooltip.
+
+Ao executar, o drawer fecha e o foco volta ao terminal.
+
+## Drawer de arquivos
+
+A opção **ARQUIVOS** do menu de contexto abre um segundo drawer no mesmo padrão
+visual. Ele começa na pasta atual do shell ativo e lista diretórios e arquivos
+(pastas primeiro).
+
+- clicar em uma pasta abre a pasta e recarrega a lista;
+- a seta para cima sobe um nível;
+- arquivos são exibidos apenas para consulta, sem abrir;
+- clicar no **caminho** aplica um `cd` no shell ativo para ir até a pasta atual;
+- navegar no drawer (pastas/seta) não altera o shell até você clicar no caminho.
+
+## Contexto de execução (por script)
+
+Cada registro guarda o próprio contexto, escolhido no formulário de criar/editar.
+O select mostra uma frase curta em vez da palavra-chave (ex.: "Executa dentro da
+pasta do script"):
+
+| Contexto | Comando enviado ao pty                                |
+| -------- | ----------------------------------------------------- |
+| `pwd`    | `'/caminho/script.sh'` (no diretório atual do shell)  |
+| `script` | `(cd -- '/pasta' && '/pasta/script.sh')`              |
+
+O contexto `script` garante que arquivos vizinhos ao script sejam encontrados. No
+Windows os comandos usam PowerShell (`Set-Location -LiteralPath ...; & ...`).
+
+## Opções
+
+A opção **OPÇÕES** do menu de contexto abre um modal com três abas:
+
+- **Interface**: base preparada; a personalização de cores, fontes e tamanhos
+  da UI entra na próxima etapa;
+- **Terminal**: escolhe o esquema de cores (Termup, Dracula, Solarized Dark,
+  Nord, Gruvbox Dark ou Claro), a fonte, o tamanho (10–32 px) e o shell. Há uma
+  prévia e atalhos para os shells detectados no sistema;
+- **Integração**: mostra o status do atalho do GNOME, do ícone, da extensão do
+  Nautilus e do suporte a `nautilus-python`. A instalação automática pela
+  interface entra na próxima etapa; por enquanto use `tool/install_linux.sh`.
+
+As configurações ficam em:
+
+```
+~/.config/termup/settings.json
+```
+
+Elas são carregadas na inicialização e salvas ao clicar em **APLICAR**. Cores e
+fonte do terminal são aplicadas na hora. A troca de shell vale para novas abas;
+use **REINICIAR** no menu do terminal para aplicar o shell novo na aba atual.
+
+## Atalhos
+
+| Atalho                          | Ação                    |
+| ------------------------------- | ----------------------- |
+| `Ctrl+Shift+E` (`Cmd` no macOS) | abre/fecha o drawer     |
+| `Ctrl+Shift+R` (`Cmd` no macOS) | reinicia o shell        |
+| `Esc`                           | fecha o drawer/formulário|
+| `Ctrl+Shift+C` / `Ctrl+Shift+V` | copiar / colar          |
+
+## Menu de contexto do terminal
+
+Clique com o **botão direito** no terminal para abrir o menu:
+
+- **COPIAR**: copia o texto selecionado (seleção por arrastar); fica
+  desabilitado quando não há seleção;
+- **COLAR**: cola o conteúdo de texto da área de transferência no terminal,
+  respeitando o bracketed paste do shell;
+- **LIMPAR**: limpa a tela, o scrollback e redesenha o prompt no topo (envia
+  `Ctrl+L` ao shell ativo);
+- **PESQUISAR**: abre um modal com uma expressão regular e uma cor; as linhas
+  do buffer que correspondem ficam destacadas com a cor escolhida. O padrão e a
+  cor ficam na memória para a próxima busca; aplicar vazio remove o destaque e
+  novos dados que chegam ao buffer recebem o destaque automaticamente;
+- **SCRIPTS** / **ARQUIVOS**: abrem os drawers;
+- **REINICIAR**: reinicia o shell ativo;
+- **TERMINAL**: cria uma nova aba/shell;
+- **OPÇÕES**: abre o modal de configurações;
+- **FECHAR**: encerra a aba ativa (desabilitado quando há apenas uma).
+
+## Como o `pwd` é descoberto
+
+- **Linux:** `readlink /proc/<pid>/cwd` (preciso, sem configuração).
+- **macOS:** `lsof -a -p <pid> -d cwd -Fn`.
+- **Windows:** o prompt do PowerShell é instrumentado no startup para emitir
+  `OSC 7` (`file://host/C:/...`), que o `xterm3` entrega em
+  `onCurrentDirectoryChange`.
+- Se o shell emitir `OSC 7` por conta própria, esse valor também é usado.
+
+## Design
+
+O terminal ocupa toda a área abaixo da faixa de abas. O drawer só aparece
+quando chamado e desliza sobre o terminal, com scrim.
+
+Tokens globais, centralizados em `lib/script_drawer.dart`:
+
+| Token         | Valor |
+| ------------- | ----- |
+| padding       | 16 px |
+| margem / gap  | 8 px  |
+| fonte         | 16 px |
+| raio          | 8 px (qualquer botão) |
+| ícones        | 24 px |
+
+Todos os controles clicáveis usam cursor `pointer`.
+
+## Testes
+
+```sh
+flutter test
+```
+
+O teste de integração com pty real é opt-in (precisa da biblioteca nativa do
+build Linux):
+
+```sh
+flutter build linux --debug
+TERMUP_E2E=1 \
+LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib \
+  flutter test test/pty_smoke_test.dart
+```

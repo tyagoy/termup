@@ -1,0 +1,28 @@
+name: termup
+description: "Termup: minimal desktop terminal emulator with tabs, context menu and script/file drawers."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.11.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # VT100/ANSI emulation + TerminalView widget.
+  xterm3: ^6.6.0
+  # Real pty (bash / zsh / powershell) with resize support.
+  flutter_pty: ^0.4.2
+  path: ^1.9.1
+  window_manager: ^0.5.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icon/termup.png

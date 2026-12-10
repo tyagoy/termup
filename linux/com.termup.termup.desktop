@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Termup
+GenericName=Terminal
+Comment=Terminal emulator with tabs, scripts and file browser
+Exec=termup
+Icon=com.termup.termup
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;shell;console;command;
+StartupNotify=true
+StartupWMClass=com.termup.termup
