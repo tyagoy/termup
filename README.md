@@ -231,8 +231,9 @@ A opção **OPÇÕES** do menu de contexto abre um modal com três abas:
   para painel, abas, drawers, menus e diálogos; fontes e tamanhos da interface
   continuam fixos;
 - **Terminal**: escolhe o esquema de cores (Termup, Dracula, Solarized Dark,
-  Nord, Gruvbox Dark ou Claro), a fonte, o tamanho (10–32 px) e o shell. Há uma
-  prévia e atalhos para os shells detectados no sistema;
+  Nord, Gruvbox Dark ou Claro), a fonte, o tamanho (10–32 px) e o shell. O campo
+  de shell vazio usa o padrão do sistema; um nome de binário ou caminho completo
+  usa o shell informado. Há uma prévia ao vivo;
 - **Integração**: mostra o status do atalho do GNOME, do ícone, da extensão do
   Nautilus e do suporte a `nautilus-python`. A instalação automática pela
   interface entra na próxima etapa; por enquanto use `tool/install_linux.sh`.

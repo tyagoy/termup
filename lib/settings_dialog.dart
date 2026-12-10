@@ -448,36 +448,6 @@ class _TerminalTab extends StatefulWidget {
 }
 
 class _TerminalTabState extends State<_TerminalTab> {
-  final List<String> _detectedShells = <String>[];
-
-  @override
-  void initState() {
-    super.initState();
-    _detectedShells.addAll(_findShells());
-  }
-
-  static List<String> _findShells() {
-    if (Platform.isWindows) return const [];
-    final candidates = <String>[
-      '/bin/bash',
-      '/usr/bin/bash',
-      '/bin/zsh',
-      '/usr/bin/zsh',
-      '/usr/bin/fish',
-      '/bin/fish',
-      '/usr/bin/pwsh',
-      '/usr/local/bin/fish',
-      '/usr/local/bin/zsh',
-    ];
-    final found = <String>[];
-    for (final path in candidates) {
-      if (!File(path).existsSync()) continue;
-      if (found.any((shell) => p.basename(shell) == p.basename(path))) continue;
-      found.add(path);
-    }
-    return found;
-  }
-
   List<String> get _fontOptions {
     const curated = <String>[
       'monospace',
@@ -575,51 +545,49 @@ class _TerminalTabState extends State<_TerminalTab> {
           const SizedBox(height: Space.gap),
           const _FieldLabel('Shell'),
           const SizedBox(height: Space.gap),
-          TextField(
-            controller: widget.shellController,
-            onChanged: (value) =>
-                widget.onChanged(widget.terminal.copyWith(shell: value)),
-            style: TextStyle(
-              fontSize: Type.base,
-              fontFamily: Palette.mono,
-              color: context.appColors.text,
+          Container(
+            padding: const EdgeInsets.all(Space.pad),
+            decoration: BoxDecoration(
+              color: context.appColors.bg,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              border: Border.all(color: context.appColors.line),
             ),
-            decoration: _inputDecoration(context, 'Automático (shell padrão)'),
-          ),
-          if (_detectedShells.isNotEmpty) ...[
-            const SizedBox(height: Space.gap),
-            Wrap(
-              spacing: Space.gap,
-              runSpacing: Space.gap,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ShellChip(
-                  label: 'Automático',
-                  selected: terminal.shell.isEmpty,
-                  onTap: () {
-                    widget.shellController.clear();
-                    widget.onChanged(widget.terminal.copyWith(shell: ''));
-                  },
-                ),
-                for (final shell in _detectedShells)
-                  _ShellChip(
-                    label: p.basename(shell),
-                    selected: terminal.shell == shell,
-                    onTap: () {
-                      widget.shellController.text = shell;
-                      widget.onChanged(widget.terminal.copyWith(shell: shell));
-                    },
+                TextField(
+                  controller: widget.shellController,
+                  onChanged: (value) =>
+                      widget.onChanged(widget.terminal.copyWith(shell: value)),
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    fontFamily: Palette.mono,
+                    color: context.appColors.text,
                   ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Automático (shell padrão)',
+                    hintStyle: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.muted.withValues(alpha: 0.45),
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                const SizedBox(height: Space.gap),
+                Text(
+                  'Vazio usa o shell padrão. Informe o nome do binário '
+                  '(ex.: zsh) ou o caminho completo (ex.: /bin/zsh) para usar '
+                  'outro shell.',
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    height: 1.4,
+                    color: context.appColors.muted.withValues(alpha: 0.6),
+                  ),
+                ),
               ],
-            ),
-          ],
-          const SizedBox(height: Space.gap),
-          Text(
-            'A troca de shell vale para novas abas. Use REINICIAR no menu do '
-            'terminal para aplicar nesta aba.',
-            style: TextStyle(
-              fontSize: Type.base,
-              height: 1.4,
-              color: context.appColors.muted.withValues(alpha: 0.6),
             ),
           ),
           const SizedBox(height: Space.pad),
@@ -754,50 +722,6 @@ class _TerminalPreview extends StatelessWidget {
             'Consolas',
             'Liberation Mono',
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ShellChip extends StatelessWidget {
-  const _ShellChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      mouseCursor: SystemMouseCursors.click,
-      borderRadius: BorderRadius.circular(Corner.radius),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.gap,
-          vertical: Space.gap,
-        ),
-        decoration: BoxDecoration(
-          color: selected ? context.appColors.hover : context.appColors.bg,
-          borderRadius: BorderRadius.circular(Corner.radius),
-          border: Border.all(
-            color: selected ? context.appColors.accent : context.appColors.line,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: Type.base,
-            fontFamily: Palette.mono,
-            color: selected
-                ? context.appColors.accent
-                : context.appColors.muted,
-          ),
         ),
       ),
     );
@@ -1192,30 +1116,6 @@ class _SelectField<T> extends StatelessWidget {
       ),
     );
   }
-}
-
-InputDecoration _inputDecoration(BuildContext context, String hint) {
-  final border = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(Corner.radius),
-    borderSide: BorderSide(color: context.appColors.line),
-  );
-  return InputDecoration(
-    isDense: true,
-    filled: true,
-    fillColor: context.appColors.bg,
-    hintText: hint,
-    hintStyle: TextStyle(
-      fontSize: Type.base,
-      fontFamily: Palette.mono,
-      color: context.appColors.muted.withValues(alpha: 0.45),
-    ),
-    contentPadding: const EdgeInsets.all(Space.pad),
-    border: border,
-    enabledBorder: border,
-    focusedBorder: border.copyWith(
-      borderSide: BorderSide(color: context.appColors.accent),
-    ),
-  );
 }
 
 class _FieldLabel extends StatelessWidget {
