@@ -1275,13 +1275,6 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
                   const SizedBox(width: Space.gap),
                   Expanded(
                     child: _FilesDialogButton(
-                      label: 'CANCELAR',
-                      onTap: _saving ? null : () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                  const SizedBox(width: Space.gap),
-                  Expanded(
-                    child: _FilesDialogButton(
                       label: _loadingMetadata
                           ? 'CARREGANDO'
                           : _saving
