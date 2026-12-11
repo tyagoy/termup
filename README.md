@@ -13,10 +13,10 @@ scripts e arquivos.
 ## Ícone
 
 O ícone do app está em `assets/icon/termup.png` (raster principal) e
-`assets/icon/termup.svg` (mesmo desenho em SVG). No Linux o runner aplica o
-ícone à janela (X11) e o GNOME/Wayland associa a janela ao `.desktop` de mesmo
-app ID; no Windows o `.ico` está em `windows/runner/resources/app_icon.ico`; no
-macOS os tamanhos de `AppIcon.appiconset` são gerados a partir do mesmo desenho.
+`assets/icon/termup.svg` (versão vetorial). No Linux o runner aplica o ícone à
+janela (X11) e o GNOME/Wayland associa a janela ao `.desktop` de mesmo app ID;
+no Windows o `.ico` está em `windows/runner/resources/app_icon.ico`; no macOS os
+tamanhos de `AppIcon.appiconset` são gerados a partir do mesmo desenho.
 
 ### Ícone no GNOME (Linux)
 
