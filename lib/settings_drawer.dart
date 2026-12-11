@@ -228,7 +228,7 @@ class _InterfaceTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _FieldLabel('Tema da Interface'),
+          const _FieldLabel('Tema'),
           const SizedBox(height: Space.gap),
           Container(
             decoration: BoxDecoration(
@@ -470,7 +470,7 @@ class _TerminalTabState extends State<_TerminalTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _FieldLabel('Esquema de Cores'),
+          const _FieldLabel('Esquema'),
           const SizedBox(height: Space.gap),
           Container(
             decoration: BoxDecoration(
@@ -522,7 +522,7 @@ class _TerminalTabState extends State<_TerminalTab> {
           const SizedBox(height: Space.pad),
           Row(
             children: [
-              const _FieldLabel('Tamanho da Fonte'),
+              const _FieldLabel('Tamanho'),
               const Spacer(),
               Text(
                 '${terminal.fontSize.round()} px',

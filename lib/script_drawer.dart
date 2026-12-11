@@ -569,7 +569,7 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
                     decoration: _input('ex.: deploy'),
                   ),
                   const SizedBox(height: Space.pad),
-                  const _FieldLabel('Caminho do Arquivo'),
+                  const _FieldLabel('Caminho'),
                   const SizedBox(height: Space.gap),
                   TextField(
                     controller: _path,

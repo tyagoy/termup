@@ -139,7 +139,7 @@ class _SearchDialogState extends State<SearchDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Expressão Regular',
+                    'Expressão',
                     style: TextStyle(
                       fontSize: Type.base,
                       fontWeight: FontWeight.w600,

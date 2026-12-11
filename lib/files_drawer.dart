@@ -636,7 +636,7 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
                     ),
                     if (_kind == _CreateKind.link) ...[
                       const SizedBox(height: Space.pad),
-                      const _DetailLabel('Endereço do arquivo original'),
+                      const _DetailLabel('Destino'),
                       const SizedBox(height: Space.gap),
                       TextField(
                         controller: _target,
