@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:xterm3/xterm.dart' as xterm;
 
 import 'cli.dart';
+import 'font_store.dart';
 import 'interface_theme.dart';
 import 'files_drawer.dart';
 import 'git_drawer.dart';
@@ -25,6 +26,7 @@ Future<void> main(List<String> arguments) async {
   await windowManager.ensureInitialized();
   final settingsStore = SettingsStore();
   await settingsStore.load();
+  await loadImportedFonts(settingsStore.settings.terminal.importedFonts);
   final interfaceThemes = await InterfaceThemeCatalog.load();
   runApp(
     TermupApp(

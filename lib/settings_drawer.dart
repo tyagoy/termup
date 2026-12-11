@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import 'interface_theme.dart';
+import 'font_store.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'script_store.dart' show defaultHomeDirectory;
 import 'settings_store.dart';
@@ -403,6 +404,64 @@ class _RadioDot extends StatelessWidget {
   }
 }
 
+class _FontRow extends StatelessWidget {
+  const _FontRow({
+    required this.family,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String family;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.pad,
+          vertical: Space.gap,
+        ),
+        color: selected ? context.appColors.hover : Colors.transparent,
+        child: Row(
+          children: [
+            _RadioDot(selected: selected),
+            const SizedBox(width: Space.pad),
+            Expanded(
+              child: Text(
+                family,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            const SizedBox(width: Space.pad),
+            Text(
+              'AaBb 0123',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: Type.base,
+                fontFamily: family,
+                color: context.appColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ColorDot extends StatelessWidget {
   const _ColorDot({required this.color});
 
@@ -444,21 +503,73 @@ class _TerminalTabState extends State<_TerminalTab> {
     'IBM Plex Mono',
   };
 
+  static const List<String> _systemFonts = [
+    'monospace',
+    'DejaVu Sans Mono',
+    'Liberation Mono',
+    'Ubuntu Mono',
+    'Cascadia Mono',
+    'Menlo',
+    'Consolas',
+  ];
+
+  bool _importingFont = false;
+  String? _fontError;
+
   List<String> get _fontOptions {
-    const bundled = <String>['JetBrains Mono', 'Fira Code', 'IBM Plex Mono'];
-    const system = <String>[
-      'monospace',
-      'DejaVu Sans Mono',
-      'Liberation Mono',
-      'Ubuntu Mono',
-      'Cascadia Mono',
-      'Menlo',
-      'Consolas',
+    final options = <String>[
+      ..._bundledFonts,
+      for (final font in widget.terminal.importedFonts) font.family,
+      ..._systemFonts,
     ];
-    final options = <String>[...bundled, ...system];
     final current = widget.terminal.fontFamily;
     if (!options.contains(current)) return [current, ...options];
     return options;
+  }
+
+  Future<void> _importFont() async {
+    const typeGroup = XTypeGroup(label: 'Fontes', extensions: ['ttf', 'otf']);
+    final file = await openFile(acceptedTypeGroups: [typeGroup]);
+    if (file == null || !mounted) return;
+
+    setState(() {
+      _importingFont = true;
+      _fontError = null;
+    });
+
+    try {
+      final reserved = <String>{
+        ..._bundledFonts,
+        ..._systemFonts,
+        ...widget.terminal.importedFonts.map((font) => font.family),
+      };
+      final imported = await importFontFile(
+        file.path,
+        reservedFamilies: reserved,
+      );
+      await loadImportedFonts([imported]);
+      if (!mounted) return;
+
+      final fonts = [
+        ...widget.terminal.importedFonts.where(
+          (font) => font.family != imported.family,
+        ),
+        imported,
+      ];
+      setState(() => _importingFont = false);
+      widget.onChanged(
+        widget.terminal.copyWith(
+          fontFamily: imported.family,
+          importedFonts: fonts,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _importingFont = false;
+        _fontError = 'Falha ao importar a fonte: $error';
+      });
+    }
   }
 
   @override
@@ -505,20 +616,63 @@ class _TerminalTabState extends State<_TerminalTab> {
           const SizedBox(height: Space.pad),
           _FieldLabel('Fonte'),
           const SizedBox(height: Space.gap),
-          _SelectField<String>(
-            value: terminal.fontFamily,
-            items: [
-              for (final family in _fontOptions)
-                _SelectOption(
-                  value: family,
-                  label: _bundledFonts.contains(family)
-                      ? '$family (embutida)'
-                      : family,
-                ),
-            ],
-            onChanged: (value) =>
-                widget.onChanged(widget.terminal.copyWith(fontFamily: value)),
+          Container(
+            decoration: BoxDecoration(
+              color: context.appColors.surface,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              border: Border.all(color: context.appColors.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < _fontOptions.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: context.appColors.line,
+                    ),
+                  _FontRow(
+                    family: _fontOptions[i],
+                    selected: terminal.fontFamily == _fontOptions[i],
+                    onTap: () => widget.onChanged(
+                      widget.terminal.copyWith(fontFamily: _fontOptions[i]),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
+          const SizedBox(height: Space.gap),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Importe um arquivo .ttf ou .otf.',
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    height: 1.4,
+                    color: context.appColors.muted.withValues(alpha: 0.75),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.gap),
+              _DialogButton(
+                label: _importingFont ? 'IMPORTANDO' : 'IMPORTAR',
+                onTap: _importingFont ? () {} : _importFont,
+              ),
+            ],
+          ),
+          if (_fontError != null) ...[
+            const SizedBox(height: Space.gap),
+            Text(
+              _fontError!,
+              style: TextStyle(
+                fontSize: Type.base,
+                color: context.appColors.danger,
+              ),
+            ),
+          ],
           const SizedBox(height: Space.pad),
           Row(
             children: [
@@ -951,109 +1105,6 @@ class _PlannedTab extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _SelectOption<T> {
-  const _SelectOption({required this.value, required this.label});
-
-  final T value;
-  final String label;
-}
-
-class _SelectField<T> extends StatelessWidget {
-  const _SelectField({
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  final T value;
-  final List<_SelectOption<T>> items;
-  final ValueChanged<T> onChanged;
-
-  String get _label {
-    for (final item in items) {
-      if (item.value == value) return item.label;
-    }
-    return value.toString();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<T>(
-      initialValue: value,
-      onSelected: onChanged,
-      tooltip: '',
-      position: PopupMenuPosition.under,
-      color: context.appColors.surface,
-      elevation: 16,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
-      constraints: const BoxConstraints(minWidth: 360),
-      itemBuilder: (context) => [
-        for (final item in items)
-          PopupMenuItem<T>(
-            value: item.value,
-            height: 44,
-            mouseCursor: SystemMouseCursors.click,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      color: context.appColors.text,
-                    ),
-                  ),
-                ),
-                if (item.value == value)
-                  Icon(
-                    Icons.check_rounded,
-                    size: IconSize.base,
-                    color: context.appColors.accent,
-                  ),
-              ],
-            ),
-          ),
-      ],
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          padding: const EdgeInsets.all(Space.pad),
-          decoration: BoxDecoration(
-            color: context.appColors.bg,
-            borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(color: context.appColors.line),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    color: context.appColors.text,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.expand_more_rounded,
-                size: IconSize.base,
-                color: context.appColors.muted,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

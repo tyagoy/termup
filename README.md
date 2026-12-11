@@ -290,8 +290,13 @@ sistema:
 - **Fira Code**
 - **IBM Plex Mono**
 
-Elas aparecem no seletor de fonte com o sufixo **(embutida)** e são carregadas
-do bundle do app. As licenças completas ficam em `assets/fonts/licenses/`.
+Elas aparecem na lista de fontes do terminal e são carregadas do bundle do app.
+As licenças completas ficam em `assets/fonts/licenses/`.
+
+Também é possível importar fontes `.ttf` ou `.otf` pela aba **Terminal** em
+**OPÇÕES → Fonte → IMPORTAR**. O arquivo é copiado para
+`~/.config/termup/fonts/`, registrado em `settings.json` e carregado nas
+próximas inicializações.
 
 ### Temas da interface (JSON)
 

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:termup/font_store.dart';
 import 'package:termup/interface_theme.dart';
 import 'package:termup/settings_store.dart';
 import 'package:termup/terminal_themes.dart';
@@ -56,6 +57,33 @@ void main() {
     expect(reloaded.settings.terminal.shell, '/bin/zsh');
     final raw = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
     expect(raw['version'], 1);
+  });
+
+  test('persists imported fonts', () async {
+    await store.load();
+    await store.save(
+      const TermupSettings(
+        terminal: TerminalSettings(
+          fontFamily: 'Minha Fonte',
+          importedFonts: [
+            ImportedFont(family: 'Minha Fonte', path: '/tmp/minha-fonte.ttf'),
+          ],
+        ),
+      ),
+    );
+
+    final reloaded = SettingsStore(filePath: file.path);
+    await reloaded.load();
+
+    expect(reloaded.settings.terminal.importedFonts, hasLength(1));
+    expect(
+      reloaded.settings.terminal.importedFonts.first.family,
+      'Minha Fonte',
+    );
+    expect(
+      reloaded.settings.terminal.importedFonts.first.path,
+      '/tmp/minha-fonte.ttf',
+    );
   });
 
   test('persists an imported interface theme', () async {

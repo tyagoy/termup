@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'font_store.dart';
 import 'interface_theme.dart';
 import 'script_store.dart';
 import 'terminal_themes.dart';
@@ -20,6 +21,7 @@ class TerminalSettings {
     this.fontFamily = 'monospace',
     this.fontSize = 16,
     this.shell = '',
+    this.importedFonts = const [],
   });
 
   final String colorScheme;
@@ -29,6 +31,9 @@ class TerminalSettings {
   /// Empty means "use the platform default shell".
   final String shell;
 
+  /// Fonts imported by the user, loaded at startup with [loadImportedFonts].
+  final List<ImportedFont> importedFonts;
+
   TerminalSettings normalized() {
     final family = fontFamily.trim();
     final requestedShell = shell.trim();
@@ -37,6 +42,7 @@ class TerminalSettings {
       fontFamily: family.isEmpty ? 'monospace' : family,
       fontSize: fontSize.clamp(10, 32).toDouble(),
       shell: requestedShell.isEmpty ? '' : expandScriptPath(requestedShell),
+      importedFonts: importedFonts,
     );
   }
 
@@ -45,12 +51,14 @@ class TerminalSettings {
     String? fontFamily,
     double? fontSize,
     String? shell,
+    List<ImportedFont>? importedFonts,
   }) {
     return TerminalSettings(
       colorScheme: colorScheme ?? this.colorScheme,
       fontFamily: fontFamily ?? this.fontFamily,
       fontSize: fontSize ?? this.fontSize,
       shell: shell ?? this.shell,
+      importedFonts: importedFonts ?? this.importedFonts,
     );
   }
 
@@ -59,6 +67,7 @@ class TerminalSettings {
     'fontFamily': fontFamily,
     'fontSize': fontSize,
     'shell': shell,
+    'importedFonts': [for (final font in importedFonts) font.toJson()],
   };
 
   static TerminalSettings fromJson(Object? raw) {
@@ -67,11 +76,21 @@ class TerminalSettings {
     final family = raw['fontFamily'];
     final size = raw['fontSize'];
     final shell = raw['shell'];
+    final fontsRaw = raw['importedFonts'];
+    final fonts = <ImportedFont>[];
+    if (fontsRaw is List) {
+      final seen = <String>{};
+      for (final item in fontsRaw) {
+        final font = ImportedFont.fromJson(item);
+        if (font != null && seen.add(font.family)) fonts.add(font);
+      }
+    }
     return TerminalSettings(
       colorScheme: scheme is String ? scheme : defaultTerminalColorScheme,
       fontFamily: family is String ? family : 'monospace',
       fontSize: size is num ? size.toDouble() : 16,
       shell: shell is String ? shell : '',
+      importedFonts: fonts,
     ).normalized();
   }
 
@@ -81,10 +100,17 @@ class TerminalSettings {
       other.colorScheme == colorScheme &&
       other.fontFamily == fontFamily &&
       other.fontSize == fontSize &&
-      other.shell == shell;
+      other.shell == shell &&
+      listEquals(other.importedFonts, importedFonts);
 
   @override
-  int get hashCode => Object.hash(colorScheme, fontFamily, fontSize, shell);
+  int get hashCode => Object.hash(
+    colorScheme,
+    fontFamily,
+    fontSize,
+    shell,
+    Object.hashAll(importedFonts),
+  );
 }
 
 /// Interface palette selection, including an imported JSON theme.
