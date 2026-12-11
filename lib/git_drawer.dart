@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'interface_theme.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
@@ -228,16 +229,32 @@ class _GitDrawerState extends State<GitDrawer> {
     final metadata = await _readBranchMetadata(root, branch);
     if (!mounted) return;
 
-    final changed = await showDialog<bool>(
+    final changed = await showGeneralDialog<bool>(
       context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Branch',
       barrierColor: context.appColors.scrim,
-      builder: (_) => _BranchDetailsDialog(
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => _BranchDrawer(
         branch: branch,
         metadata: metadata,
         onCheckout: () => _checkoutBranch(branch),
         onCreateBranch: (name) => _createBranch(name, branch),
         onDelete: () => _deleteBranch(branch),
       ),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
     );
     if (changed == true && mounted) _load();
   }
@@ -674,8 +691,8 @@ class _GitChangeRow extends StatelessWidget {
   }
 }
 
-class _BranchDetailsDialog extends StatefulWidget {
-  const _BranchDetailsDialog({
+class _BranchDrawer extends StatefulWidget {
+  const _BranchDrawer({
     required this.branch,
     required this.metadata,
     required this.onCheckout,
@@ -690,10 +707,10 @@ class _BranchDetailsDialog extends StatefulWidget {
   final Future<String?> Function() onDelete;
 
   @override
-  State<_BranchDetailsDialog> createState() => _BranchDetailsDialogState();
+  State<_BranchDrawer> createState() => _BranchDrawerState();
 }
 
-class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
+class _BranchDrawerState extends State<_BranchDrawer> {
   bool _checkingOut = false;
   bool _deleting = false;
   String? _error;
@@ -779,116 +796,159 @@ class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
   @override
   Widget build(BuildContext context) {
     final metadata = widget.metadata;
-    return Dialog(
-      insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
-      surfaceTintColor: Colors.transparent,
-      elevation: 16,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
+    return Align(
+      alignment: Alignment.centerRight,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1080, maxHeight: 720),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(Space.pad),
-              child: Text(
-                'Branch',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w600,
-                  color: context.appColors.text,
-                ),
+        constraints: const BoxConstraints(maxWidth: 1080),
+        child: SizedBox(
+          width: double.infinity,
+          height: double.infinity,
+          child: Material(
+            color: context.appColors.panel,
+            elevation: 24,
+            shadowColor: Colors.black,
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: context.appColors.line)),
               ),
-            ),
-            Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(Space.pad),
+              child: Focus(
+                autofocus: true,
+                onKeyEvent: (node, event) {
+                  if (event is KeyDownEvent &&
+                      event.logicalKey == LogicalKeyboardKey.escape) {
+                    Navigator.of(context).pop();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _GitMetadataTable(
-                      rows: [
-                        ('Branch', widget.branch.name),
-                        ('Atual', widget.branch.isCurrent ? 'Sim' : 'Não'),
-                        (
-                          'Upstream',
-                          widget.branch.upstream.isEmpty
-                              ? '—'
-                              : widget.branch.upstream,
-                        ),
-                        if (metadata != null) ...[
-                          ('Commit', metadata.hash),
-                          ('Autor', metadata.author),
-                          ('Data', _formatGitDate(metadata.date)),
-                          ('Assunto', metadata.subject),
-                          if (widget.branch.upstream.isNotEmpty)
-                            (
-                              'Ahead/Behind',
-                              '${metadata.ahead} à frente, ${metadata.behind} atrás',
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Space.pad,
+                        Space.gap,
+                        Space.gap,
+                        Space.gap,
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Branch',
+                            style: TextStyle(
+                              fontSize: Type.base,
+                              fontWeight: FontWeight.w600,
+                              color: context.appColors.text,
                             ),
+                          ),
+                          const Spacer(),
+                          _GitIconButton(
+                            icon: Icons.close_rounded,
+                            tooltip: 'Fechar',
+                            onTap: () => Navigator.of(context).pop(),
+                          ),
                         ],
-                      ],
+                      ),
                     ),
-                    if (_error != null) ...[
-                      const SizedBox(height: Space.pad),
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          fontSize: Type.base,
-                          height: 1.4,
-                          color: context.appColors.danger,
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: context.appColors.line,
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(Space.pad),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _GitMetadataTable(
+                              rows: [
+                                ('Branch', widget.branch.name),
+                                (
+                                  'Atual',
+                                  widget.branch.isCurrent ? 'Sim' : 'Não',
+                                ),
+                                (
+                                  'Upstream',
+                                  widget.branch.upstream.isEmpty
+                                      ? '—'
+                                      : widget.branch.upstream,
+                                ),
+                                if (metadata != null) ...[
+                                  ('Commit', metadata.hash),
+                                  ('Autor', metadata.author),
+                                  ('Data', _formatGitDate(metadata.date)),
+                                  ('Assunto', metadata.subject),
+                                  if (widget.branch.upstream.isNotEmpty) ...[
+                                    ('Ahead', '${metadata.ahead} à frente'),
+                                    ('Behind', '${metadata.behind} atrás'),
+                                  ],
+                                ],
+                              ],
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: Space.pad),
+                              Text(
+                                _error!,
+                                style: TextStyle(
+                                  fontSize: Type.base,
+                                  height: 1.4,
+                                  color: context.appColors.danger,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: context.appColors.line,
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(Space.pad),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _GitDialogButton(
+                              label: 'FECHAR',
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                          ),
+                          const SizedBox(width: Space.gap),
+                          Expanded(
+                            child: _GitDialogButton(
+                              label: 'CRIAR',
+                              onTap: _busy ? null : _newBranch,
+                            ),
+                          ),
+                          const SizedBox(width: Space.gap),
+                          Expanded(
+                            child: _GitDialogButton(
+                              label: _checkingOut ? 'CHECKOUT…' : 'CHECKOUT',
+                              onTap: widget.branch.isCurrent || _busy
+                                  ? null
+                                  : _checkout,
+                            ),
+                          ),
+                          const SizedBox(width: Space.gap),
+                          Expanded(
+                            child: _GitDialogButton(
+                              label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
+                              onTap: widget.branch.isCurrent || _busy
+                                  ? null
+                                  : _delete,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
-              padding: const EdgeInsets.all(Space.pad),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _GitDialogButton(
-                      label: 'FECHAR',
-                      onTap: () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                  const SizedBox(width: Space.gap),
-                  Expanded(
-                    child: _GitDialogButton(
-                      label: 'NOVA BRANCH',
-                      onTap: _busy ? null : _newBranch,
-                    ),
-                  ),
-                  const SizedBox(width: Space.gap),
-                  Expanded(
-                    child: _GitDialogButton(
-                      label: _checkingOut ? 'CHECKOUT…' : 'CHECKOUT',
-                      onTap: widget.branch.isCurrent || _busy
-                          ? null
-                          : _checkout,
-                    ),
-                  ),
-                  const SizedBox(width: Space.gap),
-                  Expanded(
-                    child: _GitDialogButton(
-                      label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
-                      onTap: widget.branch.isCurrent || _busy ? null : _delete,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
