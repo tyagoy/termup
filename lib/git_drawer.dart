@@ -31,6 +31,9 @@ class _GitDrawerState extends State<GitDrawer> {
   int _requestId = 0;
   int _statusRequestId = 0;
   final Set<String> _staging = {};
+  final Map<String, int> _changeOrder = {};
+  int _nextChangeOrder = 0;
+  bool _stagingAll = false;
 
   @override
   void initState() {
@@ -106,6 +109,7 @@ class _GitDrawerState extends State<GitDrawer> {
 
   Future<void> _load() async {
     final id = ++_requestId;
+    final previousRoot = _root;
     setState(() {
       _loading = true;
       _message = null;
@@ -180,9 +184,13 @@ class _GitDrawerState extends State<GitDrawer> {
       }
 
       setState(() {
+        if (previousRoot != root) {
+          _changeOrder.clear();
+          _nextChangeOrder = 0;
+        }
         _root = root;
         _branches = _parseBranches(results[0].stdout);
-        _changes = _parseChanges(results[1].stdout);
+        _changes = _stabilizeChanges(_parseChanges(results[1].stdout));
         _loading = false;
       });
     } catch (_) {
@@ -356,7 +364,82 @@ class _GitDrawerState extends State<GitDrawer> {
       '--untracked-files=all',
     ], directory: root);
     if (!mounted || id != _statusRequestId || result.exitCode != 0) return;
-    setState(() => _changes = _parseChanges(result.stdout));
+    setState(() => _changes = _stabilizeChanges(_parseChanges(result.stdout)));
+  }
+
+  /// Keeps each path in the position it had when first seen, so staging or
+  /// unstaging never reshuffles the list.
+  List<_GitChange> _stabilizeChanges(List<_GitChange> parsed) {
+    for (final change in parsed) {
+      _changeOrder.putIfAbsent(change.path, () => _nextChangeOrder++);
+    }
+    final sorted = [...parsed];
+    sorted.sort(
+      (a, b) =>
+          (_changeOrder[a.path] ?? 0).compareTo(_changeOrder[b.path] ?? 0),
+    );
+    return sorted;
+  }
+
+  Future<void> _stageAll() async {
+    final root = _root;
+    if (root == null || _stagingAll || _changes.isEmpty) return;
+    final hasUnstaged = _changes.any((change) => !change.isStaged);
+
+    setState(() => _stagingAll = true);
+    try {
+      var result = hasUnstaged
+          ? await _git(['add', '-A'], directory: root)
+          : await _git(['restore', '--staged', '.'], directory: root);
+      if (!hasUnstaged && result.exitCode != 0) {
+        result = await _git([
+          'reset',
+          '-q',
+          'HEAD',
+          '--',
+          '.',
+        ], directory: root);
+      }
+
+      if (!mounted) return;
+      if (result.exitCode != 0) {
+        final message = result.stderr.trim().isNotEmpty
+            ? result.stderr.trim()
+            : result.stdout.trim();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              message.isEmpty ? 'Não foi possível alterar o stage.' : message,
+            ),
+          ),
+        );
+      } else {
+        await _reloadStatus();
+      }
+    } finally {
+      if (mounted) setState(() => _stagingAll = false);
+    }
+  }
+
+  Future<String?> _commit(String message) async {
+    final root = _root;
+    if (root == null) return 'Repositório indisponível.';
+    final result = await _git(['commit', '-m', message], directory: root);
+    if (result.exitCode == 0) return null;
+    final text = result.stderr.trim().isNotEmpty
+        ? result.stderr.trim()
+        : result.stdout.trim();
+    return text.isEmpty ? 'Não foi possível criar o commit.' : text;
+  }
+
+  Future<void> _openCommit() async {
+    if (_stagingAll || _staging.isNotEmpty) return;
+    final committed = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _GitCommitDialog(onCommit: _commit),
+    );
+    if (committed == true && mounted) _load();
   }
 
   Future<_BranchMetadata?> _readBranchMetadata(
@@ -492,6 +575,10 @@ class _GitDrawerState extends State<GitDrawer> {
       );
     }
 
+    final hasStaged = _changes.any((change) => change.isStaged);
+    final hasUnstaged = _changes.any((change) => !change.isStaged);
+    final busy = _stagingAll || _staging.isNotEmpty;
+
     return Material(
       color: context.appColors.panel,
       elevation: 24,
@@ -524,6 +611,31 @@ class _GitDrawerState extends State<GitDrawer> {
             ),
             Expanded(
               child: TabBarView(children: [_branchesView(), _stageView()]),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'COMMIT',
+                      onTap: hasStaged && !busy ? _openCommit : null,
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: _stagingAll
+                          ? 'PROCESSANDO'
+                          : (_changes.isEmpty || hasUnstaged)
+                          ? 'STAGE ALL'
+                          : 'UNSTAGE ALL',
+                      onTap: _changes.isNotEmpty && !busy ? _stageAll : null,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -1396,6 +1508,182 @@ class _ConfirmDeleteBranchDialog extends StatelessWidget {
                     child: _GitDialogButton(
                       label: 'EXCLUIR',
                       onTap: () => Navigator.of(context).pop(true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GitCommitDialog extends StatefulWidget {
+  const _GitCommitDialog({required this.onCommit});
+
+  final Future<String?> Function(String message) onCommit;
+
+  @override
+  State<_GitCommitDialog> createState() => _GitCommitDialogState();
+}
+
+class _GitCommitDialogState extends State<_GitCommitDialog> {
+  final TextEditingController _message = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _commit() async {
+    if (_saving) return;
+    final message = _message.text.trim();
+    if (message.isEmpty) {
+      setState(() => _error = 'Informe a mensagem do commit.');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      final error = await widget.onCommit(message);
+      if (!mounted) return;
+      if (error != null) {
+        setState(() {
+          _saving = false;
+          _error = error;
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Não foi possível criar o commit.';
+      });
+    }
+  }
+
+  InputDecoration _input(String hint) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: BorderSide(color: context.appColors.line),
+    );
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: context.appColors.bg,
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: Type.base,
+        fontFamily: Palette.mono,
+        color: context.appColors.muted.withValues(alpha: 0.45),
+      ),
+      contentPadding: const EdgeInsets.all(Space.pad),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: context.appColors.accent),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Commit',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Mensagem',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontWeight: FontWeight.w600,
+                      color: context.appColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: Space.gap),
+                  TextField(
+                    controller: _message,
+                    autofocus: true,
+                    minLines: 4,
+                    maxLines: 8,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.text,
+                    ),
+                    decoration: _input('Descreva o commit'),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: Space.pad),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        height: 1.4,
+                        color: context.appColors.danger,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: _saving ? 'CONFIRMANDO' : 'CONFIRMAR',
+                      onTap: _saving ? null : _commit,
                     ),
                   ),
                 ],
