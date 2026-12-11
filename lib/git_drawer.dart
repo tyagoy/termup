@@ -381,17 +381,20 @@ class _GitDrawerState extends State<GitDrawer> {
     return sorted;
   }
 
-  Future<void> _stageAll() async {
+  Future<void> _stageAllChanges() => _bulkStage(unstage: false);
+
+  Future<void> _unstageAllChanges() => _bulkStage(unstage: true);
+
+  Future<void> _bulkStage({required bool unstage}) async {
     final root = _root;
     if (root == null || _stagingAll || _changes.isEmpty) return;
-    final hasUnstaged = _changes.any((change) => !change.isStaged);
 
     setState(() => _stagingAll = true);
     try {
-      var result = hasUnstaged
-          ? await _git(['add', '-A'], directory: root)
-          : await _git(['restore', '--staged', '.'], directory: root);
-      if (!hasUnstaged && result.exitCode != 0) {
+      var result = unstage
+          ? await _git(['restore', '--staged', '.'], directory: root)
+          : await _git(['add', '-A'], directory: root);
+      if (unstage && result.exitCode != 0) {
         result = await _git([
           'reset',
           '-q',
@@ -575,10 +578,6 @@ class _GitDrawerState extends State<GitDrawer> {
       );
     }
 
-    final hasStaged = _changes.any((change) => change.isStaged);
-    final hasUnstaged = _changes.any((change) => !change.isStaged);
-    final busy = _stagingAll || _staging.isNotEmpty;
-
     return Material(
       color: context.appColors.panel,
       elevation: 24,
@@ -612,31 +611,6 @@ class _GitDrawerState extends State<GitDrawer> {
             Expanded(
               child: TabBarView(children: [_branchesView(), _stageView()]),
             ),
-            Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
-              padding: const EdgeInsets.all(Space.pad),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _GitDialogButton(
-                      label: 'COMMIT',
-                      onTap: hasStaged && !busy ? _openCommit : null,
-                    ),
-                  ),
-                  const SizedBox(width: Space.gap),
-                  Expanded(
-                    child: _GitDialogButton(
-                      label: _stagingAll
-                          ? 'PROCESSANDO'
-                          : (_changes.isEmpty || hasUnstaged)
-                          ? 'STAGE ALL'
-                          : 'UNSTAGE ALL',
-                      onTap: _changes.isNotEmpty && !busy ? _stageAll : null,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
@@ -666,30 +640,70 @@ class _GitDrawerState extends State<GitDrawer> {
   }
 
   Widget _stageView() {
-    if (_changes.isEmpty) {
-      return Center(
-        child: Text(
-          'Nenhuma alteração',
-          style: TextStyle(fontSize: Type.base, color: context.appColors.muted),
-        ),
-      );
-    }
+    final hasStaged = _changes.any((change) => change.isStaged);
+    final hasUnstaged = _changes.any((change) => !change.isStaged);
+    final busy = _stagingAll || _staging.isNotEmpty;
 
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: Space.gap),
-      itemCount: _changes.length,
-      separatorBuilder: (_, _) =>
-          Divider(height: 1, thickness: 1, color: context.appColors.line),
-      itemBuilder: (context, index) {
-        final change = _changes[index];
-        final busy = _staging.contains(change.path);
-        return _GitChangeRow(
-          change: change,
-          staged: change.isStaged,
-          busy: busy,
-          onTap: busy ? null : () => _toggleStage(change),
-        );
-      },
+    final Widget body = _changes.isEmpty
+        ? Center(
+            child: Text(
+              'Nenhuma alteração',
+              style: TextStyle(
+                fontSize: Type.base,
+                color: context.appColors.muted,
+              ),
+            ),
+          )
+        : ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: Space.gap),
+            itemCount: _changes.length,
+            separatorBuilder: (_, _) =>
+                Divider(height: 1, thickness: 1, color: context.appColors.line),
+            itemBuilder: (context, index) {
+              final change = _changes[index];
+              final busyRow = _staging.contains(change.path);
+              return _GitChangeRow(
+                change: change,
+                staged: change.isStaged,
+                busy: busyRow,
+                onTap: busyRow ? null : () => _toggleStage(change),
+              );
+            },
+          );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: body),
+        Divider(height: 1, thickness: 1, color: context.appColors.line),
+        Padding(
+          padding: const EdgeInsets.all(Space.pad),
+          child: Row(
+            children: [
+              Expanded(
+                child: _GitDialogButton(
+                  label: 'COMMIT',
+                  onTap: hasStaged && !busy ? _openCommit : null,
+                ),
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: _GitDialogButton(
+                  label: 'STAGE ALL',
+                  onTap: hasUnstaged && !busy ? _stageAllChanges : null,
+                ),
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: _GitDialogButton(
+                  label: 'UNSTAGE ALL',
+                  onTap: hasStaged && !busy ? _unstageAllChanges : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
