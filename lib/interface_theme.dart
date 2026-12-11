@@ -42,16 +42,16 @@ class InterfaceColors extends ThemeExtension<InterfaceColors> {
 
   /// Used only when an asset cannot be loaded.
   static const InterfaceColors fallbackDark = InterfaceColors(
-    bg: Color(0xFF0B0E13),
-    panel: Color(0xFF11151C),
-    tabBar: Color(0xFF1C232C),
-    tabHover: Color(0xFF2A333F),
-    barHover: Color(0xFF232B35),
-    surface: Color(0xFF151A22),
-    hover: Color(0xFF1A212B),
-    line: Color(0xFF1F2733),
+    bg: Color(0xFF111111),
+    panel: Color(0xFF222222),
+    tabBar: Color(0xFF111111),
+    tabHover: Color(0xFF333333),
+    barHover: Color(0xFF333333),
+    surface: Color(0xFF333333),
+    hover: Color(0xFF3D3D3D),
+    line: Color(0xFF4A4A4A),
     text: Color(0xFFD7DEE8),
-    muted: Color(0xFF78839A),
+    muted: Color(0xFF9A9A9A),
     accent: Color(0xFF7DD3FC),
     danger: Color(0xFFE06C75),
   );

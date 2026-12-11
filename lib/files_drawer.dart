@@ -515,7 +515,7 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
 
     return Container(
       decoration: BoxDecoration(
-        color: context.appColors.surface,
+        color: context.appColors.panel,
         borderRadius: BorderRadius.circular(Corner.radius),
         border: Border.all(color: context.appColors.line),
       ),
@@ -544,7 +544,7 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: context.appColors.bg,
+      fillColor: context.appColors.panel,
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: Type.base,
@@ -575,7 +575,7 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -589,7 +589,8 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 title,
@@ -666,7 +667,8 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -1153,7 +1155,7 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -1167,30 +1169,33 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.pad,
-                Space.gap,
-                Space.gap,
-                Space.gap,
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    'Propriedades',
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      fontWeight: FontWeight.w600,
-                      color: context.appColors.text,
+            Material(
+              color: context.appColors.bg,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.pad,
+                  Space.gap,
+                  Space.gap,
+                  Space.gap,
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Propriedades',
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontWeight: FontWeight.w600,
+                        color: context.appColors.text,
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  _FilesIconButton(
-                    icon: Icons.close_rounded,
-                    tooltip: 'Fechar',
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                ],
+                    const Spacer(),
+                    _FilesIconButton(
+                      icon: Icons.close_rounded,
+                      tooltip: 'Fechar',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
@@ -1214,7 +1219,7 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
                       decoration: InputDecoration(
                         isDense: true,
                         filled: true,
-                        fillColor: context.appColors.bg,
+                        fillColor: context.appColors.panel,
                         contentPadding: const EdgeInsets.all(Space.pad),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(Corner.radius),
@@ -1256,7 +1261,8 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -1308,7 +1314,7 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
       return Container(
         padding: const EdgeInsets.all(Space.pad),
         decoration: BoxDecoration(
-          color: context.appColors.surface,
+          color: context.appColors.panel,
           borderRadius: BorderRadius.circular(Corner.radius),
           border: Border.all(color: context.appColors.line),
         ),
@@ -1327,7 +1333,7 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
       return Container(
         padding: const EdgeInsets.all(Space.pad),
         decoration: BoxDecoration(
-          color: context.appColors.surface,
+          color: context.appColors.panel,
           borderRadius: BorderRadius.circular(Corner.radius),
           border: Border.all(color: context.appColors.line),
         ),
@@ -1346,7 +1352,7 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
       return Container(
         padding: const EdgeInsets.all(Space.pad),
         decoration: BoxDecoration(
-          color: context.appColors.surface,
+          color: context.appColors.panel,
           borderRadius: BorderRadius.circular(Corner.radius),
           border: Border.all(color: context.appColors.line),
         ),
@@ -1362,7 +1368,7 @@ class _FileDetailsDialogState extends State<_FileDetailsDialog> {
     }
 
     return Material(
-      color: context.appColors.surface,
+      color: context.appColors.panel,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
@@ -1419,7 +1425,7 @@ class _DeleteFileDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -1433,7 +1439,8 @@ class _DeleteFileDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 entry.isDirectory ? 'Excluir Pasta' : 'Excluir Arquivo',
@@ -1485,7 +1492,8 @@ class _DeleteFileDialog extends StatelessWidget {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -1614,7 +1622,7 @@ class _MetadataTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: context.appColors.surface,
+      color: context.appColors.panel,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),

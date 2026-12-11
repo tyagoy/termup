@@ -86,7 +86,7 @@ class _SearchDialogState extends State<SearchDialog> {
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: context.appColors.bg,
+      fillColor: context.appColors.panel,
       hintText: r'ex.: ^\d+$',
       hintStyle: TextStyle(
         fontSize: Type.base,
@@ -106,7 +106,7 @@ class _SearchDialogState extends State<SearchDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -120,7 +120,8 @@ class _SearchDialogState extends State<SearchDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 'Pesquisar',
@@ -197,7 +198,8 @@ class _SearchDialogState extends State<SearchDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [

@@ -91,7 +91,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: context.appColors.panel,
+      color: context.appColors.surface,
       elevation: 24,
       shadowColor: Colors.black,
       child: Column(
@@ -106,7 +106,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
 
   Widget _header() {
     return Material(
-      color: context.appColors.surface,
+      color: context.appColors.bg,
       child: Container(
         padding: const EdgeInsets.fromLTRB(
           Space.pad,
@@ -169,7 +169,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
     return Container(
       padding: const EdgeInsets.all(Space.pad),
       decoration: BoxDecoration(
-        color: context.appColors.surface,
+        color: context.appColors.panel,
         borderRadius: BorderRadius.circular(Corner.radius),
         border: Border.all(
           color: context.appColors.danger.withValues(alpha: 0.5),
@@ -501,7 +501,7 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: context.appColors.bg,
+      fillColor: context.appColors.panel,
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: Type.base,
@@ -522,7 +522,7 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
     final editing = widget.initial != null;
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -536,7 +536,8 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 editing ? 'Editar Script' : 'Novo Script',
@@ -604,7 +605,8 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -646,7 +648,7 @@ class _DeleteScriptDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -660,7 +662,8 @@ class _DeleteScriptDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 'Excluir Script',
@@ -710,7 +713,8 @@ class _DeleteScriptDialog extends StatelessWidget {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -757,7 +761,7 @@ class _ContextSelect extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: context.appColors.surface,
+        color: context.appColors.panel,
         borderRadius: BorderRadius.circular(Corner.radius),
         border: Border.all(color: context.appColors.line),
       ),

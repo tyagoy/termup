@@ -562,7 +562,7 @@ class _GitDrawerState extends State<GitDrawer> {
   @override
   Widget build(BuildContext context) {
     final header = Material(
-      color: context.appColors.surface,
+      color: context.appColors.bg,
       child: Container(
         padding: const EdgeInsets.fromLTRB(
           Space.pad,
@@ -596,7 +596,7 @@ class _GitDrawerState extends State<GitDrawer> {
 
     if (_loading) {
       return Material(
-        color: context.appColors.panel,
+        color: context.appColors.surface,
         elevation: 24,
         shadowColor: Colors.black,
         child: Column(
@@ -618,7 +618,7 @@ class _GitDrawerState extends State<GitDrawer> {
 
     if (_message != null) {
       return Material(
-        color: context.appColors.panel,
+        color: context.appColors.surface,
         elevation: 24,
         shadowColor: Colors.black,
         child: Column(
@@ -646,7 +646,7 @@ class _GitDrawerState extends State<GitDrawer> {
     }
 
     return Material(
-      color: context.appColors.panel,
+      color: context.appColors.surface,
       elevation: 24,
       shadowColor: Colors.black,
       child: DefaultTabController(
@@ -655,25 +655,28 @@ class _GitDrawerState extends State<GitDrawer> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             header,
-            TabBar(
-              indicatorColor: context.appColors.accent,
-              indicatorWeight: 2,
-              indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: context.appColors.text,
-              unselectedLabelColor: context.appColors.muted,
-              dividerColor: context.appColors.line,
-              labelStyle: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w600,
+            Material(
+              color: context.appColors.bg,
+              child: TabBar(
+                indicatorColor: context.appColors.accent,
+                indicatorWeight: 2,
+                indicatorSize: TabBarIndicatorSize.tab,
+                labelColor: context.appColors.text,
+                unselectedLabelColor: context.appColors.muted,
+                dividerColor: context.appColors.line,
+                labelStyle: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w500,
+                ),
+                tabs: const [
+                  Tab(text: 'Branches'),
+                  Tab(text: 'Stage'),
+                ],
               ),
-              unselectedLabelStyle: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w500,
-              ),
-              tabs: const [
-                Tab(text: 'Branches'),
-                Tab(text: 'Stage'),
-              ],
             ),
             Expanded(
               child: TabBarView(children: [_branchesView(), _stageView()]),
@@ -742,32 +745,37 @@ class _GitDrawerState extends State<GitDrawer> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: body),
-        Divider(height: 1, thickness: 1, color: context.appColors.line),
-        Padding(
-          padding: const EdgeInsets.all(Space.pad),
-          child: Row(
-            children: [
-              Expanded(
-                child: _GitDialogButton(
-                  label: 'COMMIT',
-                  onTap: hasStaged && !busy ? _openCommit : null,
+        Material(
+          color: context.appColors.panel,
+          child: Container(
+            padding: const EdgeInsets.all(Space.pad),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: context.appColors.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _GitDialogButton(
+                    label: 'COMMIT',
+                    onTap: hasStaged && !busy ? _openCommit : null,
+                  ),
                 ),
-              ),
-              const SizedBox(width: Space.gap),
-              Expanded(
-                child: _GitDialogButton(
-                  label: 'STAGE',
-                  onTap: hasUnstaged && !busy ? _stageAllChanges : null,
+                const SizedBox(width: Space.gap),
+                Expanded(
+                  child: _GitDialogButton(
+                    label: 'STAGE',
+                    onTap: hasUnstaged && !busy ? _stageAllChanges : null,
+                  ),
                 ),
-              ),
-              const SizedBox(width: Space.gap),
-              Expanded(
-                child: _GitDialogButton(
-                  label: 'UNSTAGE',
-                  onTap: hasStaged && !busy ? _unstageAllChanges : null,
+                const SizedBox(width: Space.gap),
+                Expanded(
+                  child: _GitDialogButton(
+                    label: 'UNSTAGE',
+                    onTap: hasStaged && !busy ? _unstageAllChanges : null,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -1480,7 +1488,7 @@ class _NewBranchDialogState extends State<_NewBranchDialog> {
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: context.appColors.bg,
+      fillColor: context.appColors.panel,
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: Type.base,
@@ -1500,7 +1508,7 @@ class _NewBranchDialogState extends State<_NewBranchDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -1514,7 +1522,8 @@ class _NewBranchDialogState extends State<_NewBranchDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1582,7 +1591,8 @@ class _NewBranchDialogState extends State<_NewBranchDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -1618,7 +1628,7 @@ class _ConfirmDeleteBranchDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       shape: RoundedRectangleBorder(
@@ -1631,7 +1641,8 @@ class _ConfirmDeleteBranchDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 'Excluir Branch',
@@ -1656,7 +1667,8 @@ class _ConfirmDeleteBranchDialog extends StatelessWidget {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -1824,7 +1836,7 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: context.appColors.bg,
+      fillColor: context.appColors.panel,
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: Type.base,
@@ -1845,7 +1857,7 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
       return Container(
         padding: const EdgeInsets.all(Space.pad),
         decoration: BoxDecoration(
-          color: context.appColors.surface,
+          color: context.appColors.panel,
           borderRadius: BorderRadius.circular(Corner.radius),
           border: Border.all(color: context.appColors.line),
         ),
@@ -1859,7 +1871,7 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
     return Container(
       constraints: const BoxConstraints(maxHeight: 220),
       decoration: BoxDecoration(
-        color: context.appColors.surface,
+        color: context.appColors.panel,
         borderRadius: BorderRadius.circular(Corner.radius),
         border: Border.all(color: context.appColors.line),
       ),
@@ -1886,7 +1898,7 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -1900,7 +1912,8 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1978,7 +1991,7 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
                       const SizedBox(height: Space.gap),
                       Container(
                         decoration: BoxDecoration(
-                          color: context.appColors.surface,
+                          color: context.appColors.panel,
                           borderRadius: BorderRadius.circular(Corner.radius),
                           border: Border.all(color: context.appColors.line),
                         ),
@@ -2037,7 +2050,8 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -2283,7 +2297,7 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
     return InputDecoration(
       isDense: true,
       filled: true,
-      fillColor: context.appColors.bg,
+      fillColor: context.appColors.panel,
       hintText: hint,
       hintStyle: TextStyle(
         fontSize: Type.base,
@@ -2303,7 +2317,7 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.panel,
+      backgroundColor: context.appColors.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 16,
       clipBehavior: Clip.antiAlias,
@@ -2317,7 +2331,8 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            Container(
+              color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
                 'Commit',
@@ -2371,7 +2386,8 @@ class _GitCommitDialogState extends State<_GitCommitDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -2406,7 +2422,7 @@ class _GitMetadataTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: context.appColors.bg,
+      color: context.appColors.panel,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),

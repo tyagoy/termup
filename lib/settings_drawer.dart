@@ -104,7 +104,7 @@ class _OptionsDrawerState extends State<OptionsDrawer> {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: context.appColors.panel,
+      color: context.appColors.surface,
       elevation: 24,
       shadowColor: Colors.black,
       child: DefaultTabController(
@@ -114,49 +114,55 @@ class _OptionsDrawerState extends State<OptionsDrawer> {
           mainAxisSize: MainAxisSize.max,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Space.pad,
-                Space.gap,
-                Space.gap,
-                Space.gap,
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    'Opções',
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      fontWeight: FontWeight.w600,
-                      color: context.appColors.text,
+            Material(
+              color: context.appColors.bg,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  Space.pad,
+                  Space.gap,
+                  Space.gap,
+                  Space.gap,
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Opções',
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontWeight: FontWeight.w600,
+                        color: context.appColors.text,
+                      ),
                     ),
-                  ),
-                  const Spacer(),
-                  _CloseButton(onTap: widget.onClose),
-                ],
+                    const Spacer(),
+                    _CloseButton(onTap: widget.onClose),
+                  ],
+                ),
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            TabBar(
-              indicatorColor: context.appColors.accent,
-              indicatorWeight: 2,
-              indicatorSize: TabBarIndicatorSize.tab,
-              labelColor: context.appColors.text,
-              unselectedLabelColor: context.appColors.muted,
-              dividerColor: context.appColors.line,
-              labelStyle: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w600,
+            Material(
+              color: context.appColors.bg,
+              child: TabBar(
+                indicatorColor: context.appColors.accent,
+                indicatorWeight: 2,
+                indicatorSize: TabBarIndicatorSize.tab,
+                labelColor: context.appColors.text,
+                unselectedLabelColor: context.appColors.muted,
+                dividerColor: context.appColors.line,
+                labelStyle: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                ),
+                unselectedLabelStyle: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w500,
+                ),
+                tabs: [
+                  Tab(text: 'Interface'),
+                  Tab(text: 'Terminal'),
+                  Tab(text: 'Integração'),
+                ],
               ),
-              unselectedLabelStyle: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w500,
-              ),
-              tabs: [
-                Tab(text: 'Interface'),
-                Tab(text: 'Terminal'),
-                Tab(text: 'Integração'),
-              ],
             ),
             Expanded(
               child: TabBarView(
@@ -178,7 +184,8 @@ class _OptionsDrawerState extends State<OptionsDrawer> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
+            Container(
+              color: context.appColors.panel,
               padding: const EdgeInsets.all(Space.pad),
               child: Row(
                 children: [
@@ -233,7 +240,7 @@ class _InterfaceTab extends StatelessWidget {
           const SizedBox(height: Space.gap),
           Container(
             decoration: BoxDecoration(
-              color: context.appColors.surface,
+              color: context.appColors.panel,
               borderRadius: BorderRadius.circular(Corner.radius),
               border: Border.all(color: context.appColors.line),
             ),
@@ -289,7 +296,7 @@ class _InterfaceTab extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(Space.pad),
               decoration: BoxDecoration(
-                color: context.appColors.surface,
+                color: context.appColors.panel,
                 borderRadius: BorderRadius.circular(Corner.radius),
                 border: Border.all(
                   color: context.appColors.danger.withValues(alpha: 0.5),
@@ -638,7 +645,7 @@ class _TerminalTabState extends State<_TerminalTab> {
           const SizedBox(height: Space.gap),
           Container(
             decoration: BoxDecoration(
-              color: context.appColors.surface,
+              color: context.appColors.panel,
               borderRadius: BorderRadius.circular(Corner.radius),
               border: Border.all(color: context.appColors.line),
             ),
@@ -671,7 +678,7 @@ class _TerminalTabState extends State<_TerminalTab> {
           const SizedBox(height: Space.gap),
           Container(
             decoration: BoxDecoration(
-              color: context.appColors.surface,
+              color: context.appColors.panel,
               borderRadius: BorderRadius.circular(Corner.radius),
               border: Border.all(color: context.appColors.line),
             ),
@@ -768,7 +775,7 @@ class _TerminalTabState extends State<_TerminalTab> {
           Container(
             padding: const EdgeInsets.all(Space.pad),
             decoration: BoxDecoration(
-              color: context.appColors.bg,
+              color: context.appColors.panel,
               borderRadius: BorderRadius.circular(Corner.radius),
               border: Border.all(color: context.appColors.line),
             ),
@@ -798,7 +805,7 @@ class _TerminalTabState extends State<_TerminalTab> {
           Container(
             padding: const EdgeInsets.all(Space.pad),
             decoration: BoxDecoration(
-              color: context.appColors.bg,
+              color: context.appColors.panel,
               borderRadius: BorderRadius.circular(Corner.radius),
               border: Border.all(color: context.appColors.line),
             ),
@@ -959,7 +966,7 @@ class _IntegrationTab extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(Space.pad),
             decoration: BoxDecoration(
-              color: context.appColors.surface,
+              color: context.appColors.panel,
               borderRadius: BorderRadius.circular(Corner.radius),
               border: Border.all(color: context.appColors.line),
             ),
@@ -1111,7 +1118,7 @@ class _PlannedTab extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(Space.pad),
               decoration: BoxDecoration(
-                color: context.appColors.surface,
+                color: context.appColors.panel,
                 borderRadius: BorderRadius.circular(Corner.radius),
                 border: Border.all(color: context.appColors.line),
               ),
