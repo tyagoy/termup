@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -35,6 +37,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   bool _remote = false;
   String? _error;
   int _requestId = 0;
+  final ScrollController _gridScroll = ScrollController();
 
   @override
   void initState() {
@@ -156,6 +159,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
 
   void _openFolder(String path) {
     if (!mounted) return;
+    if (_gridScroll.hasClients) _gridScroll.jumpTo(0);
     setState(() {
       _path = path;
       _loading = true;
@@ -285,20 +289,111 @@ class _FilesDrawerState extends State<FilesDrawer> {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: Space.gap),
-      itemCount: _entries.length,
-      separatorBuilder: (_, _) =>
-          Divider(height: 1, thickness: 1, color: context.appColors.line),
-      itemBuilder: (context, index) {
-        final entry = _entries[index];
-        return _FileRow(
-          entry: entry,
-          onTap: entry.isDirectory ? () => _openFolder(entry.path) : null,
-          onMore: () => _showDetails(entry),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const itemWidth = 252.0;
+        const itemHeight = 40.0;
+        const gap = Space.gap;
+        final usableWidth = math.max(0.0, constraints.maxWidth - gap * 2);
+        final usableHeight = math.max(0.0, constraints.maxHeight - gap * 2);
+        final columns = math.max(
+          1,
+          ((usableWidth + gap) / (itemWidth + gap)).floor(),
+        );
+        final rows = math.max(
+          1,
+          ((usableHeight + gap) / (itemHeight + gap)).floor(),
+        );
+        final pageCapacity = columns * rows;
+        final pageCount = math.max(1, (_entries.length / pageCapacity).ceil());
+        final pageWidth = columns * itemWidth + (columns - 1) * gap;
+        final contentWidth =
+            pageCount * pageWidth + (pageCount - 1) * Space.pad;
+
+        Widget buildPage(int page) {
+          final pageRows = <Widget>[];
+          for (var row = 0; row < rows; row++) {
+            final tiles = <Widget>[];
+            for (var column = 0; column < columns; column++) {
+              final index = page * pageCapacity + row * columns + column;
+              final entry = index < _entries.length ? _entries[index] : null;
+              tiles.add(
+                SizedBox(
+                  width: itemWidth,
+                  height: itemHeight,
+                  child: entry == null
+                      ? null
+                      : _FileTile(
+                          entry: entry,
+                          onOpen: () => _showDetails(entry),
+                          onNavigate: entry.isDirectory
+                              ? () => _openFolder(entry.path)
+                              : null,
+                        ),
+                ),
+              );
+              if (column < columns - 1) {
+                tiles.add(const SizedBox(width: gap));
+              }
+            }
+            pageRows.add(
+              SizedBox(
+                height: itemHeight,
+                child: Row(children: tiles),
+              ),
+            );
+            if (row < rows - 1) pageRows.add(const SizedBox(height: gap));
+          }
+          return SizedBox(
+            width: pageWidth,
+            child: Column(mainAxisSize: MainAxisSize.min, children: pageRows),
+          );
+        }
+
+        return Listener(
+          onPointerSignal: _handlePointerSignal,
+          child: Scrollbar(
+            controller: _gridScroll,
+            thumbVisibility: pageCount > 1,
+            interactive: true,
+            child: SingleChildScrollView(
+              controller: _gridScroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(Space.gap),
+              child: SizedBox(
+                width: contentWidth,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var page = 0; page < pageCount; page++) ...[
+                      buildPage(page),
+                      if (page < pageCount - 1)
+                        const SizedBox(width: Space.pad),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         );
       },
     );
+  }
+
+  /// Maps vertical mouse-wheel movement to the horizontal grid.
+  void _handlePointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_gridScroll.hasClients) return;
+    final delta = event.scrollDelta.dy;
+    if (delta == 0) return;
+    final max = _gridScroll.position.maxScrollExtent;
+    final target = math.min(max, math.max(0.0, _gridScroll.offset + delta));
+    if (target != _gridScroll.offset) _gridScroll.jumpTo(target);
+  }
+
+  @override
+  void dispose() {
+    _gridScroll.dispose();
+    super.dispose();
   }
 }
 
@@ -314,76 +409,64 @@ class _FileEntry {
   final bool isDirectory;
 }
 
-class _FileRow extends StatelessWidget {
-  const _FileRow({
+class _FileTile extends StatelessWidget {
+  const _FileTile({
     required this.entry,
-    required this.onTap,
-    required this.onMore,
+    required this.onOpen,
+    required this.onNavigate,
   });
 
   final _FileEntry entry;
-  final VoidCallback? onTap;
-  final VoidCallback? onMore;
+  final VoidCallback onOpen;
+  final VoidCallback? onNavigate;
 
   @override
   Widget build(BuildContext context) {
-    final content = Padding(
-      padding: const EdgeInsets.only(left: Space.gap),
-      child: Row(
-        children: [
-          Icon(
-            entry.isDirectory
-                ? Icons.folder_outlined
-                : Icons.insert_drive_file_outlined,
-            size: IconSize.base,
-            color: entry.isDirectory
-                ? context.appColors.accent
-                : context.appColors.muted,
-          ),
-          const SizedBox(width: Space.gap),
-          Expanded(
-            child: Text(
-              entry.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: Type.base,
-                fontFamily: Palette.mono,
-                color: entry.isDirectory
-                    ? context.appColors.text
-                    : context.appColors.muted,
-              ),
-            ),
-          ),
-          if (onMore != null)
-            Tooltip(
-              message: 'Detalhes',
-              child: InkWell(
-                onTap: onMore,
-                mouseCursor: SystemMouseCursors.click,
-                borderRadius: BorderRadius.circular(Corner.radius),
-                hoverColor: context.appColors.hover,
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.gap),
-                  child: Icon(
-                    Icons.more_horiz_rounded,
-                    size: IconSize.base,
-                    color: context.appColors.muted,
+    return Tooltip(
+      message: entry.name,
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: onOpen,
+        onDoubleTap: onNavigate,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        hoverColor: context.appColors.hover,
+        child: SizedBox(
+          width: double.infinity,
+          height: IconSize.base + Space.gap * 2,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gap),
+            child: Row(
+              children: [
+                Icon(
+                  entry.isDirectory
+                      ? Icons.folder_outlined
+                      : Icons.insert_drive_file_outlined,
+                  size: IconSize.base,
+                  color: entry.isDirectory
+                      ? context.appColors.accent
+                      : context.appColors.muted,
+                ),
+                const SizedBox(width: Space.gap),
+                Expanded(
+                  child: Text(
+                    entry.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: entry.isDirectory
+                          ? context.appColors.text
+                          : context.appColors.muted,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
-    );
-
-    if (onTap == null) return content;
-
-    return InkWell(
-      onTap: onTap,
-      mouseCursor: SystemMouseCursors.click,
-      hoverColor: context.appColors.hover,
-      child: content,
     );
   }
 }

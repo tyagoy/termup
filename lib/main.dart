@@ -597,7 +597,13 @@ class _TerminalPageState extends State<TerminalPage> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final drawerWidth = math.min(720.0, constraints.maxWidth);
+                    final maxDrawerWidth = _drawerKind == _DrawerKind.files
+                        ? 1080.0
+                        : 720.0;
+                    final drawerWidth = math.min(
+                      maxDrawerWidth,
+                      constraints.maxWidth,
+                    );
                     return Stack(
                       fit: StackFit.expand,
                       clipBehavior: Clip.hardEdge,
