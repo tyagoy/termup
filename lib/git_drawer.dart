@@ -1259,10 +1259,9 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                         Space.pad,
                         Space.gap,
                         Space.gap,
-                        0,
+                        Space.gap,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      child: Row(
                         children: [
                           Text(
                             'Branch',
@@ -1272,13 +1271,11 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                               color: context.appColors.text,
                             ),
                           ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: _GitIconButton(
-                              icon: Icons.close_rounded,
-                              tooltip: 'Fechar',
-                              onTap: () => Navigator.of(context).pop(),
-                            ),
+                          const Spacer(),
+                          _GitIconButton(
+                            icon: Icons.close_rounded,
+                            tooltip: 'Fechar',
+                            onTap: () => Navigator.of(context).pop(),
                           ),
                         ],
                       ),
