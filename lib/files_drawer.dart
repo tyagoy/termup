@@ -200,9 +200,9 @@ class _FilesDrawerState extends State<FilesDrawer> {
     final name = request.name;
     final target = _remote ? p.posix.join(_path, name) : p.join(_path, name);
     final label = switch (kind) {
-      _CreateKind.folder => 'a pasta',
+      _CreateKind.folder => 'o diretório',
       _CreateKind.file => 'o arquivo',
-      _CreateKind.link => 'o link',
+      _CreateKind.link => 'o símbolo',
     };
     final failure = 'Não foi possível criar $label.';
     String? error;
@@ -508,9 +508,9 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
 
   Widget _kindOptions() {
     const options = <(_CreateKind, String)>[
-      (_CreateKind.folder, 'Pasta'),
+      (_CreateKind.folder, 'Diretório'),
       (_CreateKind.file, 'Arquivo'),
-      (_CreateKind.link, 'Link'),
+      (_CreateKind.link, 'Símbolo'),
     ];
 
     return Container(
@@ -563,14 +563,14 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
   @override
   Widget build(BuildContext context) {
     final title = switch (_kind) {
-      _CreateKind.folder => 'Nova Pasta',
+      _CreateKind.folder => 'Novo Diretório',
       _CreateKind.file => 'Novo Arquivo',
-      _CreateKind.link => 'Novo Link',
+      _CreateKind.link => 'Novo Símbolo',
     };
     final hint = switch (_kind) {
-      _CreateKind.folder => 'nova-pasta',
+      _CreateKind.folder => 'novo-diretorio',
       _CreateKind.file => 'novo-arquivo.txt',
-      _CreateKind.link => 'novo-link',
+      _CreateKind.link => 'novo-simbolo',
     };
 
     return Dialog(
