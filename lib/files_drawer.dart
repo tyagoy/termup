@@ -37,6 +37,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   String? _error;
   int _requestId = 0;
   final ScrollController _gridScroll = ScrollController();
+  final GlobalKey _addButtonKey = GlobalKey();
 
   @override
   void initState() {
@@ -188,6 +189,133 @@ class _FilesDrawerState extends State<FilesDrawer> {
     if (mounted) _load();
   }
 
+  Future<void> _showAddMenu() async {
+    final button =
+        _addButtonKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (button == null || overlay == null) return;
+
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        button.localToGlobal(Offset.zero, ancestor: overlay),
+        button.localToGlobal(
+          button.size.bottomRight(Offset.zero),
+          ancestor: overlay,
+        ),
+      ),
+      Offset.zero & overlay.size,
+    );
+
+    final kind = await showMenu<_CreateKind>(
+      context: context,
+      position: position,
+      color: context.appColors.surface,
+      elevation: 16,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      items: [
+        PopupMenuItem<_CreateKind>(
+          value: _CreateKind.folder,
+          child: Row(
+            children: [
+              Icon(
+                Icons.create_new_folder_outlined,
+                size: IconSize.base,
+                color: context.appColors.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              Text(
+                'Nova pasta',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: context.appColors.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem<_CreateKind>(
+          value: _CreateKind.file,
+          child: Row(
+            children: [
+              Icon(
+                Icons.note_add_outlined,
+                size: IconSize.base,
+                color: context.appColors.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              Text(
+                'Novo arquivo',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: context.appColors.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (kind == null || !mounted) return;
+    await _createEntry(kind);
+  }
+
+  Future<void> _createEntry(_CreateKind kind) async {
+    final name = await showDialog<String>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _CreateEntryDialog(kind: kind),
+    );
+    if (name == null || !mounted) return;
+
+    final isFolder = kind == _CreateKind.folder;
+    final target = _remote ? p.posix.join(_path, name) : p.join(_path, name);
+    final failure =
+        'Não foi possível criar '
+        '${isFolder ? 'a pasta' : 'o arquivo'}.';
+    String? error;
+
+    try {
+      if (_remote) {
+        if (await widget.controller.shellPathExists(target)) {
+          error = 'Já existe um item com esse nome.';
+        } else {
+          final command = isFolder
+              ? 'mkdir -- ${_quoteShellPath(target)}'
+              : 'touch -- ${_quoteShellPath(target)}';
+          final output = await widget.controller.runShellCommand(
+            '$command && printf "__TERMUP_CREATE_OK__"',
+            hideTrailingPrompt: true,
+          );
+          if (output == null || !output.contains('__TERMUP_CREATE_OK__')) {
+            error = failure;
+          }
+        }
+      } else if (await FileSystemEntity.type(target) !=
+          FileSystemEntityType.notFound) {
+        error = 'Já existe um item com esse nome.';
+      } else if (isFolder) {
+        await Directory(target).create();
+      } else {
+        await File(target).create(exclusive: true);
+      }
+    } catch (_) {
+      error = failure;
+    }
+
+    if (!mounted) return;
+    if (error != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -197,8 +325,45 @@ class _FilesDrawerState extends State<FilesDrawer> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _titleBar(),
           _header(),
           Expanded(child: _body()),
+        ],
+      ),
+    );
+  }
+
+  Widget _titleBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        Space.pad,
+        Space.gap,
+        Space.gap,
+        Space.gap,
+      ),
+      decoration: BoxDecoration(
+        color: context.appColors.surface,
+        border: Border(bottom: BorderSide(color: context.appColors.line)),
+      ),
+      child: Row(
+        children: [
+          Text(
+            'Arquivos',
+            style: TextStyle(
+              fontSize: Type.base,
+              fontWeight: FontWeight.w600,
+              color: context.appColors.text,
+            ),
+          ),
+          const Spacer(),
+          Container(
+            key: _addButtonKey,
+            child: _FilesIconButton(
+              icon: Icons.add_rounded,
+              tooltip: 'Adicionar',
+              onTap: _showAddMenu,
+            ),
+          ),
         ],
       ),
     );
@@ -343,6 +508,160 @@ class _FileEntry {
   final bool isDirectory;
 }
 
+enum _CreateKind { folder, file }
+
+class _CreateEntryDialog extends StatefulWidget {
+  const _CreateEntryDialog({required this.kind});
+
+  final _CreateKind kind;
+
+  @override
+  State<_CreateEntryDialog> createState() => _CreateEntryDialogState();
+}
+
+class _CreateEntryDialogState extends State<_CreateEntryDialog> {
+  final TextEditingController _name = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Informe um nome.');
+      return;
+    }
+    if (name == '.' ||
+        name == '..' ||
+        name.contains('/') ||
+        name.contains('\\')) {
+      setState(() => _error = 'O nome não pode conter separadores de caminho.');
+      return;
+    }
+    Navigator.of(context).pop(name);
+  }
+
+  InputDecoration _input(String hint) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: BorderSide(color: context.appColors.line),
+    );
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: context.appColors.bg,
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: Type.base,
+        fontFamily: Palette.mono,
+        color: context.appColors.muted.withValues(alpha: 0.45),
+      ),
+      contentPadding: const EdgeInsets.all(Space.pad),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: context.appColors.accent),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final folder = widget.kind == _CreateKind.folder;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                folder ? 'Nova Pasta' : 'Novo Arquivo',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _DetailLabel('Nome'),
+                  const SizedBox(height: Space.gap),
+                  TextField(
+                    controller: _name,
+                    autofocus: true,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submit(),
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.text,
+                    ),
+                    decoration: _input(
+                      folder ? 'nova-pasta' : 'novo-arquivo.txt',
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: Space.pad),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        color: context.appColors.danger,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _FilesDialogButton(label: 'CRIAR', onTap: _submit),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _quoteShellPath(String value) => "'${value.replaceAll("'", "'\\''")}'";
+
 class _FileTile extends StatelessWidget {
   const _FileTile({
     required this.entry,
@@ -356,9 +675,10 @@ class _FileTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final navigates = onNavigate != null;
     return InkWell(
-      onTap: onOpen,
-      onDoubleTap: onNavigate,
+      onTap: navigates ? onNavigate : onOpen,
+      onDoubleTap: navigates ? onOpen : null,
       mouseCursor: SystemMouseCursors.click,
       borderRadius: BorderRadius.circular(Corner.radius),
       hoverColor: context.appColors.hover,
