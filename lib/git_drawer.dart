@@ -2406,7 +2406,7 @@ class _GitMetadataTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: context.appColors.surface,
+      color: context.appColors.bg,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corner.radius),
