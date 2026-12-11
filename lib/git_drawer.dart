@@ -235,10 +235,22 @@ class _GitDrawerState extends State<GitDrawer> {
         branch: branch,
         metadata: metadata,
         onCheckout: () => _checkoutBranch(branch),
+        onCreateBranch: (name) => _createBranch(name, branch),
         onDelete: () => _deleteBranch(branch),
       ),
     );
     if (changed == true && mounted) _load();
+  }
+
+  Future<String?> _createBranch(String name, _GitBranch base) async {
+    final root = _root;
+    if (root == null) return 'Repositório indisponível.';
+    final result = await _git(['branch', name, base.name], directory: root);
+    if (result.exitCode == 0) return null;
+    final message = result.stderr.trim().isNotEmpty
+        ? result.stderr.trim()
+        : result.stdout.trim();
+    return message.isEmpty ? 'Não foi possível criar a branch.' : message;
   }
 
   Future<String?> _checkoutBranch(_GitBranch branch) async {
@@ -667,12 +679,14 @@ class _BranchDetailsDialog extends StatefulWidget {
     required this.branch,
     required this.metadata,
     required this.onCheckout,
+    required this.onCreateBranch,
     required this.onDelete,
   });
 
   final _GitBranch branch;
   final _BranchMetadata? metadata;
   final Future<String?> Function() onCheckout;
+  final Future<String?> Function(String name) onCreateBranch;
   final Future<String?> Function() onDelete;
 
   @override
@@ -685,6 +699,19 @@ class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
   String? _error;
 
   bool get _busy => _checkingOut || _deleting;
+
+  Future<void> _newBranch() async {
+    if (_busy) return;
+    final created = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _NewBranchDialog(
+        base: widget.branch.name,
+        onCreate: widget.onCreateBranch,
+      ),
+    );
+    if (created == true && mounted) Navigator.of(context).pop(true);
+  }
 
   Future<void> _checkout() async {
     if (widget.branch.isCurrent || _busy) return;
@@ -838,6 +865,13 @@ class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
                   const SizedBox(width: Space.gap),
                   Expanded(
                     child: _GitDialogButton(
+                      label: 'NOVA BRANCH',
+                      onTap: _busy ? null : _newBranch,
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
                       label: _checkingOut ? 'CHECKOUT…' : 'CHECKOUT',
                       onTap: widget.branch.isCurrent || _busy
                           ? null
@@ -849,6 +883,205 @@ class _BranchDetailsDialogState extends State<_BranchDetailsDialog> {
                     child: _GitDialogButton(
                       label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
                       onTap: widget.branch.isCurrent || _busy ? null : _delete,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NewBranchDialog extends StatefulWidget {
+  const _NewBranchDialog({required this.base, required this.onCreate});
+
+  final String base;
+  final Future<String?> Function(String name) onCreate;
+
+  @override
+  State<_NewBranchDialog> createState() => _NewBranchDialogState();
+}
+
+class _NewBranchDialogState extends State<_NewBranchDialog> {
+  final TextEditingController _name = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    if (_saving) return;
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Informe um nome.');
+      return;
+    }
+    if (name.startsWith('-')) {
+      setState(() => _error = 'O nome não pode começar com "-".');
+      return;
+    }
+    if (name.contains(RegExp(r'\s'))) {
+      setState(() => _error = 'O nome não pode conter espaços.');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    try {
+      final message = await widget.onCreate(name);
+      if (!mounted) return;
+      if (message != null) {
+        setState(() {
+          _saving = false;
+          _error = message;
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Não foi possível criar a branch.';
+      });
+    }
+  }
+
+  InputDecoration _input(String hint) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: BorderSide(color: context.appColors.line),
+    );
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: context.appColors.bg,
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: Type.base,
+        fontFamily: Palette.mono,
+        color: context.appColors.muted.withValues(alpha: 0.45),
+      ),
+      contentPadding: const EdgeInsets.all(Space.pad),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: context.appColors.accent),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.panel,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Nova Branch',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontWeight: FontWeight.w600,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'A partir de ${widget.base}',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Nome',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontWeight: FontWeight.w600,
+                      color: context.appColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: Space.gap),
+                  TextField(
+                    controller: _name,
+                    autofocus: true,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _create(),
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.text,
+                    ),
+                    decoration: _input('nome-da-branch'),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: Space.pad),
+                    Text(
+                      _error!,
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        height: 1.4,
+                        color: context.appColors.danger,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: _saving ? 'CRIANDO' : 'CRIAR',
+                      onTap: _saving ? null : _create,
                     ),
                   ),
                 ],
