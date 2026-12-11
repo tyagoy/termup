@@ -810,7 +810,7 @@ class _ContextRow extends StatelessWidget {
           horizontal: Space.pad,
           vertical: Space.gap,
         ),
-        color: selected ? context.appColors.hover : Colors.transparent,
+        color: selected ? context.appColors.selection : Colors.transparent,
         child: Row(
           children: [
             _ContextRadioDot(selected: selected),

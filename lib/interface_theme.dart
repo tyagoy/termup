@@ -40,16 +40,21 @@ class InterfaceColors extends ThemeExtension<InterfaceColors> {
       ? const Color(0x73000000)
       : const Color(0x59FFFFFF);
 
+  /// Background of a selected row inside a list or table.
+  Color get selection => bg.computeLuminance() < 0.5
+      ? Color.lerp(bg, const Color(0xFF000000), 0.35)!
+      : hover;
+
   /// Used only when an asset cannot be loaded.
   static const InterfaceColors fallbackDark = InterfaceColors(
-    bg: Color(0xFF111111),
-    panel: Color(0xFF222222),
-    tabBar: Color(0xFF111111),
-    tabHover: Color(0xFF333333),
-    barHover: Color(0xFF333333),
-    surface: Color(0xFF333333),
-    hover: Color(0xFF3D3D3D),
-    line: Color(0xFF4A4A4A),
+    bg: Color(0xFF141619),
+    panel: Color(0xFF191C20),
+    tabBar: Color(0xFF141619),
+    tabHover: Color(0xFF2A2E34),
+    barHover: Color(0xFF2A2E34),
+    surface: Color(0xFF1F2227),
+    hover: Color(0xFF2A2E34),
+    line: Color(0xFF30353D),
     text: Color(0xFFD7DEE8),
     muted: Color(0xFF9A9A9A),
     accent: Color(0xFF7DD3FC),

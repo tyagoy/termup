@@ -2102,7 +2102,7 @@ class _GitRemoteRow extends StatelessWidget {
           horizontal: Space.pad,
           vertical: Space.gap,
         ),
-        color: selected ? context.appColors.hover : Colors.transparent,
+        color: selected ? context.appColors.selection : Colors.transparent,
         child: Row(
           children: [
             _GitRadioDot(selected: selected),
@@ -2186,7 +2186,7 @@ class _GitArgumentRow extends StatelessWidget {
           horizontal: Space.pad,
           vertical: Space.gap,
         ),
-        color: selected ? context.appColors.hover : Colors.transparent,
+        color: selected ? context.appColors.selection : Colors.transparent,
         child: Row(
           children: [
             SizedBox(
