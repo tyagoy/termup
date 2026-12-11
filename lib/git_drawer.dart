@@ -270,8 +270,8 @@ class _GitDrawerState extends State<GitDrawer> {
         initialRemote: _defaultRemote(branch),
         onCheckout: () => _checkoutBranch(branch),
         onCreateBranch: (name) => _createBranch(name, branch),
-        onPush: (remote, remoteBranch, _) =>
-            _pushBranch(branch, remote, remoteBranch),
+        onPush: (remote, remoteBranch, args) =>
+            _pushBranch(branch, remote, remoteBranch, args),
         onPull: _pullBranch,
         onDelete: () => _deleteBranch(branch),
       ),
@@ -305,11 +305,12 @@ class _GitDrawerState extends State<GitDrawer> {
     _GitBranch branch,
     String remote,
     String remoteBranch,
+    List<String> args,
   ) async {
     final root = _root;
     if (root == null) return 'Repositório indisponível.';
     final result = await _git(
-      ['push', remote, '${branch.name}:$remoteBranch'],
+      ['push', ...args, remote, '${branch.name}:$remoteBranch'],
       directory: root,
       timeout: const Duration(minutes: 2),
     );
@@ -1131,7 +1132,7 @@ class _BranchDrawerState extends State<_BranchDrawer> {
         localBranch: widget.branch.name,
         initialRemote: widget.initialRemote,
         remotes: widget.remotes,
-        arguments: const [],
+        arguments: _pushArguments,
         onConfirm: widget.onPush,
       ),
     );
@@ -1716,6 +1717,11 @@ class _SyncArgument {
   /// Arguments sharing the same non-null group are mutually exclusive.
   final String? group;
 }
+
+const List<_SyncArgument> _pushArguments = [
+  _SyncArgument('Definir upstream', '--set-upstream'),
+  _SyncArgument('Forçar com lease', '--force-with-lease'),
+];
 
 const List<_SyncArgument> _pullArguments = [
   _SyncArgument('Rebase', '--rebase', group: 'strategy'),
