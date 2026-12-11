@@ -1259,9 +1259,10 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                         Space.pad,
                         Space.gap,
                         Space.gap,
-                        Space.gap,
+                        0,
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
                             'Branch',
@@ -1271,11 +1272,13 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                               color: context.appColors.text,
                             ),
                           ),
-                          const Spacer(),
-                          _GitIconButton(
-                            icon: Icons.close_rounded,
-                            tooltip: 'Fechar',
-                            onTap: () => Navigator.of(context).pop(),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: _GitIconButton(
+                              icon: Icons.close_rounded,
+                              tooltip: 'Fechar',
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
                           ),
                         ],
                       ),
@@ -1340,14 +1343,6 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                       padding: const EdgeInsets.all(Space.pad),
                       child: Row(
                         children: [
-                          Expanded(
-                            child: _GitIconDialogButton(
-                              icon: Icons.close_rounded,
-                              tooltip: 'Fechar',
-                              onTap: () => Navigator.of(context).pop(),
-                            ),
-                          ),
-                          const SizedBox(width: Space.gap),
                           Expanded(
                             child: _GitIconDialogButton(
                               icon: Icons.add_rounded,
