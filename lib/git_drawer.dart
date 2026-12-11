@@ -689,14 +689,14 @@ class _GitDrawerState extends State<GitDrawer> {
               const SizedBox(width: Space.gap),
               Expanded(
                 child: _GitDialogButton(
-                  label: 'STAGE ALL',
+                  label: 'STAGE',
                   onTap: hasUnstaged && !busy ? _stageAllChanges : null,
                 ),
               ),
               const SizedBox(width: Space.gap),
               Expanded(
                 child: _GitDialogButton(
-                  label: 'UNSTAGE ALL',
+                  label: 'UNSTAGE',
                   onTap: hasStaged && !busy ? _unstageAllChanges : null,
                 ),
               ),
