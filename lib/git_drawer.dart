@@ -1234,7 +1234,7 @@ class _BranchDrawerState extends State<_BranchDrawer> {
           width: double.infinity,
           height: double.infinity,
           child: Material(
-            color: context.appColors.panel,
+            color: context.appColors.surface,
             elevation: 24,
             shadowColor: Colors.black,
             child: Container(
@@ -1254,36 +1254,104 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Space.pad,
-                        Space.gap,
-                        Space.gap,
-                        Space.gap,
-                      ),
-                      child: Row(
-                        children: [
-                          Text(
-                            'Branch',
-                            style: TextStyle(
-                              fontSize: Type.base,
-                              fontWeight: FontWeight.w600,
-                              color: context.appColors.text,
+                    Material(
+                      color: context.appColors.bg,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.pad,
+                          Space.gap,
+                          Space.gap,
+                          Space.gap,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: context.appColors.line),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              'Branch',
+                              style: TextStyle(
+                                fontSize: Type.base,
+                                fontWeight: FontWeight.w600,
+                                color: context.appColors.text,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          _GitIconButton(
-                            icon: Icons.close_rounded,
-                            tooltip: 'Fechar',
-                            onTap: () => Navigator.of(context).pop(),
-                          ),
-                        ],
+                            const Spacer(),
+                            _GitIconButton(
+                              icon: Icons.close_rounded,
+                              tooltip: 'Fechar',
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: context.appColors.line,
+                    Material(
+                      color: context.appColors.panel,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.pad,
+                          Space.gap,
+                          Space.pad,
+                          Space.gap,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: context.appColors.line),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _GitIconDialogButton(
+                                icon: Icons.add_rounded,
+                                tooltip: 'Criar branch',
+                                onTap: _busy ? null : _newBranch,
+                              ),
+                            ),
+                            const SizedBox(width: Space.gap),
+                            Expanded(
+                              child: _GitIconDialogButton(
+                                icon: Icons.check_circle_outline_rounded,
+                                tooltip: 'Checkout',
+                                busy: _checkingOut,
+                                onTap: widget.branch.isCurrent || _busy
+                                    ? null
+                                    : _checkout,
+                              ),
+                            ),
+                            const SizedBox(width: Space.gap),
+                            Expanded(
+                              child: _GitIconDialogButton(
+                                icon: Icons.arrow_upward_rounded,
+                                tooltip: 'Empurrar (push)',
+                                onTap: _busy ? null : _push,
+                              ),
+                            ),
+                            const SizedBox(width: Space.gap),
+                            Expanded(
+                              child: _GitIconDialogButton(
+                                icon: Icons.arrow_downward_rounded,
+                                tooltip: 'Puxar (pull)',
+                                onTap: _busy ? null : _pull,
+                              ),
+                            ),
+                            const SizedBox(width: Space.gap),
+                            Expanded(
+                              child: _GitIconDialogButton(
+                                icon: Icons.delete_outline_rounded,
+                                tooltip: 'Excluir branch',
+                                busy: _deleting,
+                                onTap: widget.branch.isCurrent || _busy
+                                    ? null
+                                    : _delete,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                     Expanded(
                       child: SingleChildScrollView(
@@ -1329,63 +1397,6 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                             ],
                           ],
                         ),
-                      ),
-                    ),
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: context.appColors.line,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(Space.pad),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _GitIconDialogButton(
-                              icon: Icons.add_rounded,
-                              tooltip: 'Criar branch',
-                              onTap: _busy ? null : _newBranch,
-                            ),
-                          ),
-                          const SizedBox(width: Space.gap),
-                          Expanded(
-                            child: _GitIconDialogButton(
-                              icon: Icons.check_circle_outline_rounded,
-                              tooltip: 'Checkout',
-                              busy: _checkingOut,
-                              onTap: widget.branch.isCurrent || _busy
-                                  ? null
-                                  : _checkout,
-                            ),
-                          ),
-                          const SizedBox(width: Space.gap),
-                          Expanded(
-                            child: _GitIconDialogButton(
-                              icon: Icons.arrow_upward_rounded,
-                              tooltip: 'Empurrar (push)',
-                              onTap: _busy ? null : _push,
-                            ),
-                          ),
-                          const SizedBox(width: Space.gap),
-                          Expanded(
-                            child: _GitIconDialogButton(
-                              icon: Icons.arrow_downward_rounded,
-                              tooltip: 'Puxar (pull)',
-                              onTap: _busy ? null : _pull,
-                            ),
-                          ),
-                          const SizedBox(width: Space.gap),
-                          Expanded(
-                            child: _GitIconDialogButton(
-                              icon: Icons.delete_outline_rounded,
-                              tooltip: 'Excluir branch',
-                              busy: _deleting,
-                              onTap: widget.branch.isCurrent || _busy
-                                  ? null
-                                  : _delete,
-                            ),
-                          ),
-                        ],
                       ),
                     ),
                   ],
