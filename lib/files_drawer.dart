@@ -260,87 +260,91 @@ class _FilesDrawerState extends State<FilesDrawer> {
   }
 
   Widget _titleBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        Space.pad,
-        Space.gap,
-        Space.gap,
-        Space.gap,
-      ),
-      decoration: BoxDecoration(
-        color: context.appColors.surface,
-        border: Border(bottom: BorderSide(color: context.appColors.line)),
-      ),
-      child: Row(
-        children: [
-          Text(
-            'Arquivos',
-            style: TextStyle(
-              fontSize: Type.base,
-              fontWeight: FontWeight.w600,
-              color: context.appColors.text,
+    return Material(
+      color: context.appColors.surface,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          Space.pad,
+          Space.gap,
+          Space.gap,
+          Space.gap,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.appColors.line)),
+        ),
+        child: Row(
+          children: [
+            Text(
+              'Arquivos',
+              style: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
+                color: context.appColors.text,
+              ),
             ),
-          ),
-          const Spacer(),
-          _FilesIconButton(
-            icon: Icons.add_rounded,
-            tooltip: 'Adicionar',
-            onTap: _showCreateDialog,
-          ),
-        ],
+            const Spacer(),
+            _FilesIconButton(
+              icon: Icons.add_rounded,
+              tooltip: 'Adicionar',
+              onTap: _showCreateDialog,
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _header() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(
-        Space.pad,
-        Space.gap,
-        Space.gap,
-        Space.gap,
-      ),
-      decoration: BoxDecoration(
-        color: context.appColors.surface,
-        border: Border(bottom: BorderSide(color: context.appColors.line)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Tooltip(
-              message: '$_path\nAplicar no Shell',
-              waitDuration: const Duration(milliseconds: 500),
-              child: InkWell(
-                onTap: () => widget.onApplyPath(_path),
-                mouseCursor: SystemMouseCursors.click,
-                borderRadius: BorderRadius.circular(Corner.radius),
-                hoverColor: context.appColors.hover,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Space.gap,
-                    vertical: Space.gap,
-                  ),
-                  child: Text(
-                    _path,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      fontFamily: Palette.mono,
-                      color: context.appColors.text,
+    return Material(
+      color: context.appColors.surface,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          Space.pad,
+          Space.gap,
+          Space.gap,
+          Space.gap,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.appColors.line)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Tooltip(
+                message: '$_path\nAplicar no Shell',
+                waitDuration: const Duration(milliseconds: 500),
+                child: InkWell(
+                  onTap: () => widget.onApplyPath(_path),
+                  mouseCursor: SystemMouseCursors.click,
+                  borderRadius: BorderRadius.circular(Corner.radius),
+                  hoverColor: context.appColors.hover,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Space.gap,
+                      vertical: Space.gap,
+                    ),
+                    child: Text(
+                      _path,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontFamily: Palette.mono,
+                        color: context.appColors.text,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: Space.gap),
-          _FilesIconButton(
-            icon: Icons.arrow_upward_rounded,
-            tooltip: 'Subir',
-            onTap: _canGoUp ? _goUp : null,
-          ),
-        ],
+            const SizedBox(width: Space.gap),
+            _FilesIconButton(
+              icon: Icons.arrow_upward_rounded,
+              tooltip: 'Subir',
+              onTap: _canGoUp ? _goUp : null,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -711,7 +715,7 @@ class _FileTile extends StatelessWidget {
   }
 }
 
-class _FilesIconButton extends StatefulWidget {
+class _FilesIconButton extends StatelessWidget {
   const _FilesIconButton({
     required this.icon,
     required this.tooltip,
@@ -723,36 +727,25 @@ class _FilesIconButton extends StatefulWidget {
   final VoidCallback? onTap;
 
   @override
-  State<_FilesIconButton> createState() => _FilesIconButtonState();
-}
-
-class _FilesIconButtonState extends State<_FilesIconButton> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
-    final enabled = widget.onTap != null;
-    final color = !enabled
-        ? context.appColors.muted.withValues(alpha: 0.35)
-        : _hover
-        ? context.appColors.text
-        : context.appColors.muted;
-
+    final enabled = onTap != null;
     return Tooltip(
-      message: widget.tooltip,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: widget.onTap,
-          onHover: (value) => setState(() => _hover = value),
-          mouseCursor: enabled
-              ? SystemMouseCursors.click
-              : SystemMouseCursors.basic,
-          borderRadius: BorderRadius.circular(Corner.radius),
-          hoverColor: context.appColors.hover,
-          child: Padding(
-            padding: const EdgeInsets.all(Space.gap),
-            child: Icon(widget.icon, size: IconSize.base, color: color),
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        hoverColor: context.appColors.hover,
+        child: Padding(
+          padding: const EdgeInsets.all(Space.gap),
+          child: Icon(
+            icon,
+            size: IconSize.base,
+            color: enabled
+                ? context.appColors.muted
+                : context.appColors.muted.withValues(alpha: 0.35),
           ),
         ),
       ),
