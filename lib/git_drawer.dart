@@ -270,7 +270,7 @@ class _GitDrawerState extends State<GitDrawer> {
         initialRemote: _defaultRemote(branch),
         onCheckout: () => _checkoutBranch(branch),
         onCreateBranch: (name) => _createBranch(name, branch),
-        onPush: (remote, remoteBranch) =>
+        onPush: (remote, remoteBranch, _) =>
             _pushBranch(branch, remote, remoteBranch),
         onPull: _pullBranch,
         onDelete: () => _deleteBranch(branch),
@@ -320,11 +320,15 @@ class _GitDrawerState extends State<GitDrawer> {
     return message.isEmpty ? 'Não foi possível empurrar a branch.' : message;
   }
 
-  Future<String?> _pullBranch(String remote, String remoteBranch) async {
+  Future<String?> _pullBranch(
+    String remote,
+    String remoteBranch,
+    List<String> args,
+  ) async {
     final root = _root;
     if (root == null) return 'Repositório indisponível.';
     final result = await _git(
-      ['pull', remote, remoteBranch],
+      ['pull', ...args, remote, remoteBranch],
       directory: root,
       timeout: const Duration(minutes: 2),
     );
@@ -1078,8 +1082,18 @@ class _BranchDrawer extends StatefulWidget {
   final String initialRemote;
   final Future<String?> Function() onCheckout;
   final Future<String?> Function(String name) onCreateBranch;
-  final Future<String?> Function(String remote, String branch) onPush;
-  final Future<String?> Function(String remote, String branch) onPull;
+  final Future<String?> Function(
+    String remote,
+    String branch,
+    List<String> args,
+  )
+  onPush;
+  final Future<String?> Function(
+    String remote,
+    String branch,
+    List<String> args,
+  )
+  onPull;
   final Future<String?> Function() onDelete;
 
   @override
@@ -1117,6 +1131,7 @@ class _BranchDrawerState extends State<_BranchDrawer> {
         localBranch: widget.branch.name,
         initialRemote: widget.initialRemote,
         remotes: widget.remotes,
+        arguments: const [],
         onConfirm: widget.onPush,
       ),
     );
@@ -1134,6 +1149,7 @@ class _BranchDrawerState extends State<_BranchDrawer> {
         localBranch: widget.branch.name,
         initialRemote: widget.initialRemote,
         remotes: widget.remotes,
+        arguments: _pullArguments,
         note: widget.branch.isCurrent
             ? null
             : 'A branch remota será mesclada na branch atual.',
@@ -1669,6 +1685,7 @@ class _SyncBranchDialog extends StatefulWidget {
     required this.initialRemote,
     required this.remotes,
     required this.onConfirm,
+    this.arguments = const [],
     this.note,
   });
 
@@ -1677,18 +1694,41 @@ class _SyncBranchDialog extends StatefulWidget {
   final String localBranch;
   final String initialRemote;
   final List<String> remotes;
-  final Future<String?> Function(String remote, String branch) onConfirm;
+  final List<_SyncArgument> arguments;
+  final Future<String?> Function(
+    String remote,
+    String branch,
+    List<String> args,
+  )
+  onConfirm;
   final String? note;
 
   @override
   State<_SyncBranchDialog> createState() => _SyncBranchDialogState();
 }
 
+class _SyncArgument {
+  const _SyncArgument(this.label, this.argument, {this.group});
+
+  final String label;
+  final String argument;
+
+  /// Arguments sharing the same non-null group are mutually exclusive.
+  final String? group;
+}
+
+const List<_SyncArgument> _pullArguments = [
+  _SyncArgument('Rebase', '--rebase', group: 'strategy'),
+  _SyncArgument('Sem rebase (merge)', '--no-rebase', group: 'strategy'),
+  _SyncArgument('Somente fast-forward', '--ff-only', group: 'strategy'),
+];
+
 class _SyncBranchDialogState extends State<_SyncBranchDialog> {
   late String _remote = _initialRemote();
   late final TextEditingController _branch = TextEditingController(
     text: widget.localBranch,
   );
+  final Set<String> _selectedArguments = {};
   bool _saving = false;
   String? _error;
 
@@ -1697,6 +1737,21 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
       return widget.initialRemote;
     }
     return widget.remotes.isEmpty ? '' : widget.remotes.first;
+  }
+
+  void _toggleArgument(_SyncArgument argument) {
+    setState(() {
+      if (_selectedArguments.remove(argument.argument)) return;
+      final group = argument.group;
+      if (group != null) {
+        for (final current in widget.arguments) {
+          if (current.group == group) {
+            _selectedArguments.remove(current.argument);
+          }
+        }
+      }
+      _selectedArguments.add(argument.argument);
+    });
   }
 
   @override
@@ -1727,7 +1782,11 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
     });
 
     try {
-      final error = await widget.onConfirm(_remote, branch);
+      final args = [
+        for (final argument in widget.arguments)
+          if (_selectedArguments.contains(argument.argument)) argument.argument,
+      ];
+      final error = await widget.onConfirm(_remote, branch, args);
       if (!mounted) return;
       if (error != null) {
         setState(() {
@@ -1895,6 +1954,51 @@ class _SyncBranchDialogState extends State<_SyncBranchDialog> {
                       ),
                       decoration: _input('nome-da-branch-remota'),
                     ),
+                    if (widget.arguments.isNotEmpty) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        'Argumentos',
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          fontWeight: FontWeight.w600,
+                          color: context.appColors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: Space.gap),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: context.appColors.surface,
+                          borderRadius: BorderRadius.circular(Corner.radius),
+                          border: Border.all(color: context.appColors.line),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            for (
+                              var i = 0;
+                              i < widget.arguments.length;
+                              i++
+                            ) ...[
+                              _GitArgumentRow(
+                                label: widget.arguments[i].label,
+                                argument: widget.arguments[i].argument,
+                                selected: _selectedArguments.contains(
+                                  widget.arguments[i].argument,
+                                ),
+                                onTap: () =>
+                                    _toggleArgument(widget.arguments[i]),
+                              ),
+                              if (i < widget.arguments.length - 1)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: context.appColors.line,
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                     if (widget.note != null) ...[
                       const SizedBox(height: Space.gap),
                       Text(
@@ -2027,6 +2131,82 @@ class _GitRadioDot extends StatelessWidget {
               ),
             )
           : null,
+    );
+  }
+}
+
+class _GitArgumentRow extends StatelessWidget {
+  const _GitArgumentRow({
+    required this.label,
+    required this.argument,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final String argument;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: Container(
+        width: double.infinity,
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.pad,
+          vertical: Space.gap,
+        ),
+        color: selected ? context.appColors.hover : Colors.transparent,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: Checkbox(
+                value: selected,
+                onChanged: (_) => onTap(),
+                activeColor: context.appColors.accent,
+                checkColor: context.appColors.bg,
+                side: BorderSide(
+                  color: selected
+                      ? context.appColors.accent
+                      : context.appColors.line,
+                  width: 2,
+                ),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: Space.pad),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            const SizedBox(width: Space.gap),
+            Text(
+              argument,
+              style: TextStyle(
+                fontSize: Type.base,
+                fontFamily: Palette.mono,
+                color: context.appColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
