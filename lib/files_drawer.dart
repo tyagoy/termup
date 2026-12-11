@@ -257,7 +257,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: context.appColors.bg,
+      color: context.appColors.surface,
       elevation: 24,
       shadowColor: Colors.black,
       child: Column(
@@ -273,7 +273,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
 
   Widget _titleBar() {
     return Material(
-      color: context.appColors.surface,
+      color: context.appColors.bg,
       child: Container(
         padding: const EdgeInsets.fromLTRB(
           Space.pad,
