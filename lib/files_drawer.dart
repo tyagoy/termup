@@ -37,7 +37,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
   String? _error;
   int _requestId = 0;
   final ScrollController _gridScroll = ScrollController();
-  final GlobalKey _addButtonKey = GlobalKey();
 
   @override
   void initState() {
@@ -189,89 +188,16 @@ class _FilesDrawerState extends State<FilesDrawer> {
     if (mounted) _load();
   }
 
-  Future<void> _showAddMenu() async {
-    final button =
-        _addButtonKey.currentContext?.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (button == null || overlay == null) return;
-
-    final position = RelativeRect.fromRect(
-      Rect.fromPoints(
-        button.localToGlobal(Offset.zero, ancestor: overlay),
-        button.localToGlobal(
-          button.size.bottomRight(Offset.zero),
-          ancestor: overlay,
-        ),
-      ),
-      Offset.zero & overlay.size,
-    );
-
-    final kind = await showMenu<_CreateKind>(
-      context: context,
-      position: position,
-      color: context.appColors.surface,
-      elevation: 16,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
-      items: [
-        PopupMenuItem<_CreateKind>(
-          value: _CreateKind.folder,
-          child: Row(
-            children: [
-              Icon(
-                Icons.create_new_folder_outlined,
-                size: IconSize.base,
-                color: context.appColors.muted,
-              ),
-              const SizedBox(width: Space.gap),
-              Text(
-                'Nova pasta',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  color: context.appColors.text,
-                ),
-              ),
-            ],
-          ),
-        ),
-        PopupMenuItem<_CreateKind>(
-          value: _CreateKind.file,
-          child: Row(
-            children: [
-              Icon(
-                Icons.note_add_outlined,
-                size: IconSize.base,
-                color: context.appColors.muted,
-              ),
-              const SizedBox(width: Space.gap),
-              Text(
-                'Novo arquivo',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  color: context.appColors.text,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    if (kind == null || !mounted) return;
-    await _createEntry(kind);
-  }
-
-  Future<void> _createEntry(_CreateKind kind) async {
-    final name = await showDialog<String>(
+  Future<void> _showCreateDialog() async {
+    final request = await showDialog<_CreateRequest>(
       context: context,
       barrierColor: context.appColors.scrim,
-      builder: (_) => _CreateEntryDialog(kind: kind),
+      builder: (_) => const _CreateEntryDialog(),
     );
-    if (name == null || !mounted) return;
+    if (request == null || !mounted) return;
 
-    final isFolder = kind == _CreateKind.folder;
+    final isFolder = request.kind == _CreateKind.folder;
+    final name = request.name;
     final target = _remote ? p.posix.join(_path, name) : p.join(_path, name);
     final failure =
         'Não foi possível criar '
@@ -356,13 +282,10 @@ class _FilesDrawerState extends State<FilesDrawer> {
             ),
           ),
           const Spacer(),
-          Container(
-            key: _addButtonKey,
-            child: _FilesIconButton(
-              icon: Icons.add_rounded,
-              tooltip: 'Adicionar',
-              onTap: _showAddMenu,
-            ),
+          _FilesIconButton(
+            icon: Icons.add_rounded,
+            tooltip: 'Adicionar',
+            onTap: _showCreateDialog,
           ),
         ],
       ),
@@ -510,10 +433,15 @@ class _FileEntry {
 
 enum _CreateKind { folder, file }
 
-class _CreateEntryDialog extends StatefulWidget {
-  const _CreateEntryDialog({required this.kind});
+class _CreateRequest {
+  const _CreateRequest({required this.kind, required this.name});
 
   final _CreateKind kind;
+  final String name;
+}
+
+class _CreateEntryDialog extends StatefulWidget {
+  const _CreateEntryDialog();
 
   @override
   State<_CreateEntryDialog> createState() => _CreateEntryDialogState();
@@ -521,6 +449,7 @@ class _CreateEntryDialog extends StatefulWidget {
 
 class _CreateEntryDialogState extends State<_CreateEntryDialog> {
   final TextEditingController _name = TextEditingController();
+  _CreateKind _kind = _CreateKind.folder;
   String? _error;
 
   @override
@@ -542,7 +471,64 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
       setState(() => _error = 'O nome não pode conter separadores de caminho.');
       return;
     }
-    Navigator.of(context).pop(name);
+    Navigator.of(context).pop(_CreateRequest(kind: _kind, name: name));
+  }
+
+  Widget _kindToggle() {
+    Widget option(_CreateKind value, IconData icon, String label) {
+      final selected = _kind == value;
+      return Expanded(
+        child: InkWell(
+          onTap: () => setState(() => _kind = value),
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          hoverColor: context.appColors.hover,
+          child: Container(
+            height: 40,
+            decoration: BoxDecoration(
+              color: selected ? context.appColors.hover : Colors.transparent,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              border: Border.all(
+                color: selected
+                    ? context.appColors.accent
+                    : context.appColors.line,
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
+                  color: selected
+                      ? context.appColors.accent
+                      : context.appColors.muted,
+                ),
+                const SizedBox(width: Space.gap),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected
+                        ? context.appColors.text
+                        : context.appColors.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        option(_CreateKind.folder, Icons.folder, 'Pasta'),
+        const SizedBox(width: Space.gap),
+        option(_CreateKind.file, Icons.insert_drive_file_outlined, 'Arquivo'),
+      ],
+    );
   }
 
   InputDecoration _input(String hint) {
@@ -571,7 +557,7 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final folder = widget.kind == _CreateKind.folder;
+    final folder = _kind == _CreateKind.folder;
     return Dialog(
       insetPadding: const EdgeInsets.all(Space.gap),
       backgroundColor: context.appColors.panel,
@@ -606,6 +592,10 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const _DetailLabel('Tipo'),
+                  const SizedBox(height: Space.gap),
+                  _kindToggle(),
+                  const SizedBox(height: Space.pad),
                   const _DetailLabel('Nome'),
                   const SizedBox(height: Space.gap),
                   TextField(
@@ -721,7 +711,7 @@ class _FileTile extends StatelessWidget {
   }
 }
 
-class _FilesIconButton extends StatelessWidget {
+class _FilesIconButton extends StatefulWidget {
   const _FilesIconButton({
     required this.icon,
     required this.tooltip,
@@ -733,25 +723,36 @@ class _FilesIconButton extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
+  State<_FilesIconButton> createState() => _FilesIconButtonState();
+}
+
+class _FilesIconButtonState extends State<_FilesIconButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null;
+    final enabled = widget.onTap != null;
+    final color = !enabled
+        ? context.appColors.muted.withValues(alpha: 0.35)
+        : _hover
+        ? context.appColors.text
+        : context.appColors.muted;
+
     return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: enabled
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.basic,
-        borderRadius: BorderRadius.circular(Corner.radius),
-        hoverColor: context.appColors.hover,
-        child: Padding(
-          padding: const EdgeInsets.all(Space.gap),
-          child: Icon(
-            icon,
-            size: IconSize.base,
-            color: enabled
-                ? context.appColors.muted
-                : context.appColors.muted.withValues(alpha: 0.35),
+      message: widget.tooltip,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: widget.onTap,
+          onHover: (value) => setState(() => _hover = value),
+          mouseCursor: enabled
+              ? SystemMouseCursors.click
+              : SystemMouseCursors.basic,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          hoverColor: context.appColors.hover,
+          child: Padding(
+            padding: const EdgeInsets.all(Space.gap),
+            child: Icon(widget.icon, size: IconSize.base, color: color),
           ),
         ),
       ),
