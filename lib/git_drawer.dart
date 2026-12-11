@@ -1341,25 +1341,26 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                       child: Row(
                         children: [
                           Expanded(
-                            child: _GitDialogButton(
-                              label: 'FECHAR',
-                              compact: true,
+                            child: _GitIconDialogButton(
+                              icon: Icons.close_rounded,
+                              tooltip: 'Fechar',
                               onTap: () => Navigator.of(context).pop(),
                             ),
                           ),
                           const SizedBox(width: Space.gap),
                           Expanded(
-                            child: _GitDialogButton(
-                              label: 'CRIAR',
-                              compact: true,
+                            child: _GitIconDialogButton(
+                              icon: Icons.add_rounded,
+                              tooltip: 'Criar branch',
                               onTap: _busy ? null : _newBranch,
                             ),
                           ),
                           const SizedBox(width: Space.gap),
                           Expanded(
-                            child: _GitDialogButton(
-                              label: _checkingOut ? 'CHECKOUT…' : 'CHECKOUT',
-                              compact: true,
+                            child: _GitIconDialogButton(
+                              icon: Icons.check_circle_outline_rounded,
+                              tooltip: 'Checkout',
+                              busy: _checkingOut,
                               onTap: widget.branch.isCurrent || _busy
                                   ? null
                                   : _checkout,
@@ -1367,25 +1368,26 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                           ),
                           const SizedBox(width: Space.gap),
                           Expanded(
-                            child: _GitDialogButton(
-                              label: 'EMPURRAR',
-                              compact: true,
+                            child: _GitIconDialogButton(
+                              icon: Icons.arrow_upward_rounded,
+                              tooltip: 'Empurrar (push)',
                               onTap: _busy ? null : _push,
                             ),
                           ),
                           const SizedBox(width: Space.gap),
                           Expanded(
-                            child: _GitDialogButton(
-                              label: 'PUXAR',
-                              compact: true,
+                            child: _GitIconDialogButton(
+                              icon: Icons.arrow_downward_rounded,
+                              tooltip: 'Puxar (pull)',
                               onTap: _busy ? null : _pull,
                             ),
                           ),
                           const SizedBox(width: Space.gap),
                           Expanded(
-                            child: _GitDialogButton(
-                              label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
-                              compact: true,
+                            child: _GitIconDialogButton(
+                              icon: Icons.delete_outline_rounded,
+                              tooltip: 'Excluir branch',
+                              busy: _deleting,
                               onTap: widget.branch.isCurrent || _busy
                                   ? null
                                   : _delete,
@@ -2493,16 +2495,60 @@ class _GitIconButton extends StatelessWidget {
   }
 }
 
-class _GitDialogButton extends StatelessWidget {
-  const _GitDialogButton({
-    required this.label,
+class _GitIconDialogButton extends StatelessWidget {
+  const _GitIconDialogButton({
+    required this.icon,
+    required this.tooltip,
     required this.onTap,
-    this.compact = false,
+    this.busy = false,
   });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Tooltip(
+      message: tooltip,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style:
+            OutlinedButton.styleFrom(
+              foregroundColor: context.appColors.text,
+              disabledForegroundColor: context.appColors.muted.withValues(
+                alpha: 0.35,
+              ),
+              side: BorderSide(color: context.appColors.line),
+              minimumSize: const Size(0, 48),
+              padding: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Corner.radius),
+              ),
+            ).copyWith(
+              mouseCursor: WidgetStatePropertyAll(
+                enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+              ),
+            ),
+        child: busy
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(icon, size: IconSize.base, semanticLabel: tooltip),
+      ),
+    );
+  }
+}
+
+class _GitDialogButton extends StatelessWidget {
+  const _GitDialogButton({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback? onTap;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -2516,9 +2562,7 @@ class _GitDialogButton extends StatelessWidget {
             ),
             side: BorderSide(color: context.appColors.line),
             minimumSize: const Size(0, 48),
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? Space.gap : Space.pad,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: Space.pad),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(Corner.radius),
             ),
