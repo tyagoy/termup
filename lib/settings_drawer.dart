@@ -643,7 +643,7 @@ class _TerminalTabState extends State<_TerminalTab> {
               ],
             ),
           ),
-          const SizedBox(height: Space.gap),
+          const SizedBox(height: Space.pad),
           Row(
             children: [
               Expanded(
