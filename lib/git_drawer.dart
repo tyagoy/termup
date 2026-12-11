@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -28,6 +29,8 @@ class _GitDrawerState extends State<GitDrawer> {
   bool _remote = false;
   String? _message;
   int _requestId = 0;
+  int _statusRequestId = 0;
+  final Set<String> _staging = {};
 
   @override
   void initState() {
@@ -216,7 +219,10 @@ class _GitDrawerState extends State<GitDrawer> {
       final line = raw.trimRight();
       if (line.length < 4) continue;
       changes.add(
-        _GitChange(code: line.substring(0, 2), path: line.substring(3)),
+        _GitChange(
+          code: line.substring(0, 2),
+          path: unquoteGitPath(line.substring(3)),
+        ),
       );
     }
     return changes;
@@ -292,6 +298,65 @@ class _GitDrawerState extends State<GitDrawer> {
         ? result.stderr.trim()
         : result.stdout.trim();
     return message.isEmpty ? 'Não foi possível excluir a branch.' : message;
+  }
+
+  Future<void> _toggleStage(_GitChange change) async {
+    final root = _root;
+    if (root == null || _staging.contains(change.path)) return;
+
+    setState(() => _staging.add(change.path));
+    try {
+      var result = change.isStaged
+          ? await _git([
+              'restore',
+              '--staged',
+              '--',
+              change.path,
+            ], directory: root)
+          : await _git(['add', '--', change.path], directory: root);
+
+      if (change.isStaged && result.exitCode != 0) {
+        // Older Git versions do not have `git restore`.
+        result = await _git([
+          'reset',
+          '-q',
+          'HEAD',
+          '--',
+          change.path,
+        ], directory: root);
+      }
+
+      if (!mounted) return;
+      if (result.exitCode != 0) {
+        final message = result.stderr.trim().isNotEmpty
+            ? result.stderr.trim()
+            : result.stdout.trim();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              message.isEmpty ? 'Não foi possível alterar o stage.' : message,
+            ),
+          ),
+        );
+      } else {
+        await _reloadStatus();
+      }
+    } finally {
+      if (mounted) setState(() => _staging.remove(change.path));
+    }
+  }
+
+  Future<void> _reloadStatus() async {
+    final root = _root;
+    if (root == null) return;
+    final id = ++_statusRequestId;
+    final result = await _git([
+      'status',
+      '--porcelain=v1',
+      '--untracked-files=all',
+    ], directory: root);
+    if (!mounted || id != _statusRequestId || result.exitCode != 0) return;
+    setState(() => _changes = _parseChanges(result.stdout));
   }
 
   Future<_BranchMetadata?> _readBranchMetadata(
@@ -503,7 +568,16 @@ class _GitDrawerState extends State<GitDrawer> {
       itemCount: _changes.length,
       separatorBuilder: (_, _) =>
           Divider(height: 1, thickness: 1, color: context.appColors.line),
-      itemBuilder: (context, index) => _GitChangeRow(change: _changes[index]),
+      itemBuilder: (context, index) {
+        final change = _changes[index];
+        final busy = _staging.contains(change.path);
+        return _GitChangeRow(
+          change: change,
+          staged: change.isStaged,
+          busy: busy,
+          onTap: busy ? null : () => _toggleStage(change),
+        );
+      },
     );
   }
 }
@@ -525,6 +599,13 @@ class _GitChange {
 
   final String code;
   final String path;
+
+  /// True when the index column has a change (the file is in the stage).
+  bool get isStaged {
+    if (code.length < 2) return false;
+    final index = code[0];
+    return index != ' ' && index != '?' && index != '!';
+  }
 }
 
 class _GitResult {
@@ -537,6 +618,77 @@ class _GitResult {
 
 /// Single-quotes [value] for a POSIX shell, escaping embedded quotes.
 String _shellQuote(String value) => "'${value.replaceAll("'", "'\\''")}'";
+
+/// Decodes the C-style quoting Git uses for paths in `status --porcelain`.
+@visibleForTesting
+String unquoteGitPath(String raw) {
+  if (raw.length < 2 || !raw.startsWith('"') || !raw.endsWith('"')) {
+    return raw;
+  }
+
+  final bytes = <int>[];
+  final inner = raw.substring(1, raw.length - 1);
+  var i = 0;
+  while (i < inner.length) {
+    final unit = inner.codeUnitAt(i);
+    if (unit != 0x5c) {
+      bytes.addAll(utf8.encode(inner[i]));
+      i++;
+      continue;
+    }
+
+    i++;
+    if (i >= inner.length) break;
+    final escape = inner[i];
+    i++;
+    switch (escape) {
+      case 'a':
+        bytes.add(0x07);
+        break;
+      case 'b':
+        bytes.add(0x08);
+        break;
+      case 'f':
+        bytes.add(0x0c);
+        break;
+      case 'n':
+        bytes.add(0x0a);
+        break;
+      case 'r':
+        bytes.add(0x0d);
+        break;
+      case 't':
+        bytes.add(0x09);
+        break;
+      case 'v':
+        bytes.add(0x0b);
+        break;
+      case '\\':
+        bytes.add(0x5c);
+        break;
+      case '"':
+        bytes.add(0x22);
+        break;
+      default:
+        final code = escape.codeUnitAt(0);
+        if (code >= 0x30 && code <= 0x37) {
+          var value = code - 0x30;
+          var count = 1;
+          while (count < 3 && i < inner.length) {
+            final next = inner.codeUnitAt(i);
+            if (next < 0x30 || next > 0x37) break;
+            value = value * 8 + (next - 0x30);
+            i++;
+            count++;
+          }
+          bytes.add(value & 0xff);
+        } else {
+          bytes.addAll(utf8.encode(escape));
+        }
+    }
+  }
+  return utf8.decode(bytes, allowMalformed: true);
+}
 
 class _BranchMetadata {
   const _BranchMetadata({
@@ -630,9 +782,17 @@ class _GitBranchRow extends StatelessWidget {
 }
 
 class _GitChangeRow extends StatelessWidget {
-  const _GitChangeRow({required this.change});
+  const _GitChangeRow({
+    required this.change,
+    required this.staged,
+    required this.busy,
+    required this.onTap,
+  });
 
   final _GitChange change;
+  final bool staged;
+  final bool busy;
+  final VoidCallback? onTap;
 
   Color _color(BuildContext context) {
     final code = change.code.trim();
@@ -647,45 +807,65 @@ class _GitChangeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _color(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: Space.gap,
-        vertical: Space.gap,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(Corner.radius),
+    return Tooltip(
+      message: staged ? 'Remover do stage' : 'Adicionar ao stage',
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        hoverColor: context.appColors.hover,
+        child: Opacity(
+          opacity: staged ? 1 : 0.5,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: Space.gap,
+              vertical: Space.gap,
             ),
-            child: Text(
-              change.code.trim().isEmpty ? '?' : change.code,
-              style: TextStyle(
-                fontSize: Type.base,
-                fontFamily: Palette.mono,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(Corner.radius),
+                  ),
+                  child: Text(
+                    change.code.trim().isEmpty ? '?' : change.code,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: Space.gap),
+                Expanded(
+                  child: Text(
+                    change.path,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                ),
+                if (busy) ...[
+                  const SizedBox(width: Space.gap),
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(width: Space.gap),
-          Expanded(
-            child: Text(
-              change.path,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: Type.base,
-                fontFamily: Palette.mono,
-                color: context.appColors.text,
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
