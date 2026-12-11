@@ -740,113 +740,127 @@ class _ContextSelect extends StatelessWidget {
   final RunContext value;
   final ValueChanged<RunContext> onChanged;
 
-  IconData get _icon =>
-      value == RunContext.pwd ? Icons.terminal_rounded : Icons.folder_outlined;
+  @override
+  Widget build(BuildContext context) {
+    const options = <(RunContext, IconData, String)>[
+      (
+        RunContext.pwd,
+        Icons.terminal_rounded,
+        'Executa no diretório atual do shell',
+      ),
+      (
+        RunContext.scriptDirectory,
+        Icons.folder_outlined,
+        'Executa dentro da pasta do script',
+      ),
+    ];
 
-  String get _description => value == RunContext.pwd
-      ? 'Executa no diretório atual do shell'
-      : 'Executa dentro da pasta do script';
+    return Container(
+      decoration: BoxDecoration(
+        color: context.appColors.surface,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: context.appColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var index = 0; index < options.length; index++) ...[
+            _ContextRow(
+              icon: options[index].$2,
+              label: options[index].$3,
+              selected: value == options[index].$1,
+              onTap: () => onChanged(options[index].$1),
+            ),
+            if (index < options.length - 1)
+              Divider(height: 1, thickness: 1, color: context.appColors.line),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ContextRow extends StatelessWidget {
+  const _ContextRow({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<RunContext>(
-      initialValue: value,
-      onSelected: onChanged,
-      tooltip: 'Selecionar Contexto',
-      padding: EdgeInsets.zero,
-      position: PopupMenuPosition.under,
-      color: context.appColors.surface,
-      elevation: 16,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
-      constraints: const BoxConstraints(minWidth: 400),
-      itemBuilder: (context) => [
-        _item(
-          context,
-          RunContext.pwd,
-          Icons.terminal_rounded,
-          'Executa no diretório atual do shell',
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: Container(
+        width: double.infinity,
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: Space.pad,
+          vertical: Space.gap,
         ),
-        _item(
-          context,
-          RunContext.scriptDirectory,
-          Icons.folder_outlined,
-          'Executa dentro da pasta do script',
-        ),
-      ],
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          padding: const EdgeInsets.all(Space.pad),
-          decoration: BoxDecoration(
-            color: context.appColors.bg,
-            borderRadius: BorderRadius.circular(Corner.radius),
-            border: Border.all(color: context.appColors.line),
-          ),
-          child: Row(
-            children: [
-              Icon(_icon, size: IconSize.base, color: context.appColors.muted),
-              const SizedBox(width: Space.gap),
-              Expanded(
-                child: Text(
-                  _description,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    height: 1,
-                    color: context.appColors.text,
-                  ),
+        color: selected ? context.appColors.hover : Colors.transparent,
+        child: Row(
+          children: [
+            _ContextRadioDot(selected: selected),
+            const SizedBox(width: Space.pad),
+            Icon(icon, size: IconSize.base, color: context.appColors.muted),
+            const SizedBox(width: Space.gap),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: context.appColors.text,
                 ),
               ),
-              Icon(
-                Icons.expand_more_rounded,
-                size: IconSize.base,
-                color: context.appColors.muted,
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
 
-  PopupMenuItem<RunContext> _item(
-    BuildContext context,
-    RunContext option,
-    IconData icon,
-    String label,
-  ) {
-    final selected = option == value;
-    return PopupMenuItem<RunContext>(
-      value: option,
-      height: 48,
-      mouseCursor: SystemMouseCursors.click,
-      child: Row(
-        children: [
-          Icon(icon, size: IconSize.base, color: context.appColors.muted),
-          const SizedBox(width: Space.gap),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: Type.base,
-                color: context.appColors.text,
-              ),
-            ),
-          ),
-          if (selected)
-            Icon(
-              Icons.check_rounded,
-              size: IconSize.base,
-              color: context.appColors.accent,
-            ),
-        ],
+class _ContextRadioDot extends StatelessWidget {
+  const _ContextRadioDot({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? context.appColors.accent : context.appColors.line,
+          width: 2,
+        ),
       ),
+      child: selected
+          ? Center(
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: context.appColors.accent,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
