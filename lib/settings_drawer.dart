@@ -409,11 +409,13 @@ class _FontRow extends StatelessWidget {
     required this.family,
     required this.selected,
     required this.onTap,
+    this.onDelete,
   });
 
   final String family;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -455,7 +457,41 @@ class _FontRow extends StatelessWidget {
                 color: context.appColors.muted,
               ),
             ),
+            if (onDelete != null) ...[
+              const SizedBox(width: Space.gap),
+              _FontDeleteButton(onTap: onDelete!),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FontDeleteButton extends StatelessWidget {
+  const _FontDeleteButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Excluir fonte',
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          hoverColor: context.appColors.hover,
+          child: Padding(
+            padding: const EdgeInsets.all(Space.gap),
+            child: Icon(
+              Icons.delete_outline_rounded,
+              size: 20,
+              color: context.appColors.muted,
+            ),
+          ),
         ),
       ),
     );
@@ -572,9 +608,26 @@ class _TerminalTabState extends State<_TerminalTab> {
     }
   }
 
+  Future<void> _deleteFont(ImportedFont font) async {
+    final fonts = [
+      for (final item in widget.terminal.importedFonts)
+        if (item.family != font.family) item,
+    ];
+    final selected = widget.terminal.fontFamily == font.family;
+    widget.onChanged(
+      widget.terminal.copyWith(
+        fontFamily: selected ? 'monospace' : widget.terminal.fontFamily,
+        importedFonts: fonts,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final terminal = widget.terminal;
+    final importedByFamily = {
+      for (final font in terminal.importedFonts) font.family: font,
+    };
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(Space.pad),
@@ -638,6 +691,9 @@ class _TerminalTabState extends State<_TerminalTab> {
                     onTap: () => widget.onChanged(
                       widget.terminal.copyWith(fontFamily: _fontOptions[i]),
                     ),
+                    onDelete: importedByFamily[_fontOptions[i]] == null
+                        ? null
+                        : () => _deleteFont(importedByFamily[_fontOptions[i]]!),
                   ),
                 ],
               ],

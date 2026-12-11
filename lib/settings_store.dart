@@ -274,10 +274,19 @@ class SettingsStore extends ChangeNotifier {
   }
 
   Future<void> save(TermupSettings settings) async {
+    final previous = _settings;
     _settings = settings.normalized();
     _error = null;
     try {
       await _persist();
+      final kept = {
+        for (final font in _settings.terminal.importedFonts) font.path,
+      };
+      final removed = [
+        for (final font in previous.terminal.importedFonts)
+          if (!kept.contains(font.path)) font,
+      ];
+      if (removed.isNotEmpty) await deleteImportedFontFiles(removed);
     } catch (_) {
       _error = 'não foi possível salvar ${_file.path}';
     }

@@ -82,3 +82,20 @@ Future<ImportedFont> importFontFile(
   await File(source).copy(target);
   return ImportedFont(family: family, path: target);
 }
+
+/// Deletes font files that live inside the app config fonts folder.
+///
+/// Files outside that folder are left untouched so removing an entry can never
+/// delete something the user imported from elsewhere.
+Future<void> deleteImportedFontFiles(Iterable<ImportedFont> fonts) async {
+  final directory = p.join(defaultConfigDirectory(), 'fonts');
+  for (final font in fonts) {
+    try {
+      if (!p.isWithin(directory, font.path)) continue;
+      final file = File(font.path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // Ignore: the settings entry is already gone.
+    }
+  }
+}
