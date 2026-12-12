@@ -114,7 +114,7 @@ class TerminalSettings {
 }
 
 /// How the files drawer lays out its entries.
-enum FilesLayout { inline, stacked, list }
+enum FilesLayout { inline, list }
 
 /// Display preferences of the files drawer.
 @immutable
@@ -127,8 +127,8 @@ class FilesSettings {
   /// Whether names starting with a dot are listed.
   final bool showHidden;
 
-  /// `inline` keeps the icon beside the name; `stacked` puts the icon above it;
-  /// `list` renders a table with icon, name and modification date.
+  /// `inline` renders the icon grid; `list` renders a table with icon, name
+  /// and modification date.
   final FilesLayout layout;
 
   FilesSettings copyWith({bool? showHidden, FilesLayout? layout}) {
@@ -150,7 +150,6 @@ class FilesSettings {
     return FilesSettings(
       showHidden: hidden is bool ? hidden : false,
       layout: switch (layout) {
-        'stacked' => FilesLayout.stacked,
         'list' => FilesLayout.list,
         _ => FilesLayout.inline,
       },

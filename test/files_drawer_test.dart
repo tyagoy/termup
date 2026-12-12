@@ -85,20 +85,6 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.visibility_rounded));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Grade de ícones'));
-    await tester.pump();
-    await tester.tap(find.text('SALVAR'));
-    await tester.pumpAndSettle();
-
-    expect(savedSettings?.layout, FilesLayout.stacked);
-    expect(find.text('.hidden'), findsOneWidget);
-    expect(
-      find.byWidgetPredicate((widget) => widget is Icon && widget.size == 96),
-      findsWidgets,
-    );
-
-    await tester.tap(find.byIcon(Icons.visibility_rounded));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Lista'));
     await tester.pump();
     await tester.tap(find.text('SALVAR'));

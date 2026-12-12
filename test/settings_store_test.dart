@@ -63,7 +63,7 @@ void main() {
     await store.load();
     await store.save(
       const TermupSettings(
-        files: FilesSettings(showHidden: true, layout: FilesLayout.stacked),
+        files: FilesSettings(showHidden: true, layout: FilesLayout.list),
       ),
     );
 
@@ -71,7 +71,7 @@ void main() {
     await reloaded.load();
 
     expect(reloaded.settings.files.showHidden, isTrue);
-    expect(reloaded.settings.files.layout, FilesLayout.stacked);
+    expect(reloaded.settings.files.layout, FilesLayout.list);
   });
 
   test('defaults files display settings when absent', () async {

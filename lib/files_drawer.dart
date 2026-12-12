@@ -975,11 +975,10 @@ class _FilesDrawerState extends State<FilesDrawer> {
       return _listBody(entries);
     }
 
-    final stacked = _filesSettings.layout == FilesLayout.stacked;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final itemWidth = stacked ? 132.0 : 252.0;
-        final itemHeight = stacked ? 168.0 : 40.0;
+        const itemWidth = 252.0;
+        const itemHeight = 40.0;
         const gap = Space.gap;
         final usableWidth = math.max(0.0, constraints.maxWidth - gap * 2);
         final columns = math.max(
@@ -1001,7 +1000,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
             final entry = entries[index];
             return _FileTile(
               entry: entry,
-              stacked: stacked,
               onTap: _entryTap(entry),
               onDoubleTap: _entryDoubleTap(entry),
             );
@@ -1917,15 +1915,9 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
       child: Column(
         children: [
           _CreateKindRow(
-            label: 'Grade padrão',
+            label: 'Grade',
             selected: _layout == FilesLayout.inline,
             onTap: () => setState(() => _layout = FilesLayout.inline),
-          ),
-          Divider(height: 1, thickness: 1, color: context.appColors.line),
-          _CreateKindRow(
-            label: 'Grade de ícones',
-            selected: _layout == FilesLayout.stacked,
-            onTap: () => setState(() => _layout = FilesLayout.stacked),
           ),
           Divider(height: 1, thickness: 1, color: context.appColors.line),
           _CreateKindRow(
@@ -1986,8 +1978,6 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
                     const SizedBox(height: Space.gap),
                     Text(
                       switch (_layout) {
-                        FilesLayout.stacked =>
-                          'Ícones maiores, com o nome abaixo em uma linha.',
                         FilesLayout.list =>
                           'Tabela com ícone, nome e data de modificação.',
                         FilesLayout.inline =>
@@ -2111,28 +2101,11 @@ class _FileListRow extends StatelessWidget {
 }
 
 class _FileTile extends StatelessWidget {
-  const _FileTile({
-    required this.entry,
-    required this.onTap,
-    this.onDoubleTap,
-    this.stacked = false,
-  });
+  const _FileTile({required this.entry, required this.onTap, this.onDoubleTap});
 
   final _FileEntry entry;
   final VoidCallback onTap;
   final VoidCallback? onDoubleTap;
-
-  /// When true the icon sits above the name, which is centered and clipped.
-  final bool stacked;
-
-  IconData get _icon =>
-      entry.isDirectory ? Icons.folder : Icons.insert_drive_file_outlined;
-
-  Color _iconColor(BuildContext context) =>
-      entry.isDirectory ? context.appColors.accent : context.appColors.muted;
-
-  Color _textColor(BuildContext context) =>
-      entry.isDirectory ? context.appColors.text : context.appColors.muted;
 
   @override
   Widget build(BuildContext context) {
@@ -2142,65 +2115,39 @@ class _FileTile extends StatelessWidget {
       mouseCursor: SystemMouseCursors.click,
       borderRadius: BorderRadius.circular(Corner.radius),
       hoverColor: context.appColors.hover,
-      child: stacked ? _stacked(context) : _inline(context),
-    );
-  }
-
-  Widget _inline(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: IconSize.base + Space.gap * 2,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.gap),
-        child: Row(
-          children: [
-            Icon(_icon, size: IconSize.base, color: _iconColor(context)),
-            const SizedBox(width: Space.gap),
-            Expanded(
-              child: Text(
-                entry.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: Type.base,
-                  fontFamily: Palette.mono,
-                  color: _textColor(context),
+      child: SizedBox(
+        width: double.infinity,
+        height: IconSize.base + Space.gap * 2,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.gap),
+          child: Row(
+            children: [
+              Icon(
+                entry.isDirectory
+                    ? Icons.folder
+                    : Icons.insert_drive_file_outlined,
+                size: IconSize.base,
+                color: entry.isDirectory
+                    ? context.appColors.accent
+                    : context.appColors.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: Text(
+                  entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    fontFamily: Palette.mono,
+                    color: entry.isDirectory
+                        ? context.appColors.text
+                        : context.appColors.muted,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _stacked(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: double.infinity,
-      child: Padding(
-        padding: const EdgeInsets.all(Space.gap),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(_icon, size: 96, color: _iconColor(context)),
-            const SizedBox(height: Space.gap),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 116, maxHeight: 40),
-              child: Text(
-                entry.name,
-                maxLines: 1,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: Type.base,
-                  height: 1.2,
-                  fontFamily: Palette.mono,
-                  color: _textColor(context),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
