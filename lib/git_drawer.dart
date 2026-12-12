@@ -997,11 +997,18 @@ class _GitChangeRow extends StatelessWidget {
 
   Color _color(BuildContext context) {
     final code = change.code.trim();
+    final light = Theme.of(context).brightness == Brightness.light;
     if (code == '??') return context.appColors.muted;
     if (code.contains('D')) return context.appColors.danger;
-    if (code.contains('A')) return const Color(0xFF98C379);
-    if (code.contains('R')) return const Color(0xFFC678DD);
-    if (code.contains('M')) return const Color(0xFFE5C07B);
+    if (code.contains('A')) {
+      return light ? const Color(0xFF1A7F37) : const Color(0xFF98C379);
+    }
+    if (code.contains('R')) {
+      return light ? const Color(0xFF8250DF) : const Color(0xFFC678DD);
+    }
+    if (code.contains('M')) {
+      return light ? const Color(0xFF9A6700) : const Color(0xFFE5C07B);
+    }
     return context.appColors.accent;
   }
 

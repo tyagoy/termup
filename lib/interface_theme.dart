@@ -41,9 +41,12 @@ class InterfaceColors extends ThemeExtension<InterfaceColors> {
       : const Color(0x59FFFFFF);
 
   /// Background of a selected row inside a list or table.
+  ///
+  /// It mirrors the theme: on dark palettes a selected row is darker than its
+  /// group background, on light palettes it is lighter.
   Color get selection => bg.computeLuminance() < 0.5
       ? Color.lerp(bg, const Color(0xFF000000), 0.35)!
-      : hover;
+      : Color.lerp(bg, const Color(0xFFFFFFFF), 0.65)!;
 
   /// Used only when an asset cannot be loaded.
   static const InterfaceColors fallbackDark = InterfaceColors(
@@ -63,13 +66,13 @@ class InterfaceColors extends ThemeExtension<InterfaceColors> {
 
   /// Used only when an asset cannot be loaded.
   static const InterfaceColors fallbackLight = InterfaceColors(
-    bg: Color(0xFFF5F7FA),
-    panel: Color(0xFFFFFFFF),
-    tabBar: Color(0xFFE8EDF3),
-    tabHover: Color(0xFFDDE5EE),
-    barHover: Color(0xFFE2E8F0),
-    surface: Color(0xFFF0F3F7),
-    hover: Color(0xFFE9EEF4),
+    bg: Color(0xFFFFFFFF),
+    panel: Color(0xFFF7F9FC),
+    tabBar: Color(0xFFFFFFFF),
+    tabHover: Color(0xFFE3E9F1),
+    barHover: Color(0xFFE3E9F1),
+    surface: Color(0xFFEDF1F6),
+    hover: Color(0xFFE3E9F1),
     line: Color(0xFFD5DDE7),
     text: Color(0xFF1F2937),
     muted: Color(0xFF667085),
