@@ -974,7 +974,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final itemWidth = stacked ? 132.0 : 252.0;
-        final itemHeight = stacked ? 128.0 : 40.0;
+        final itemHeight = stacked ? 168.0 : 40.0;
         const gap = Space.gap;
         final usableWidth = math.max(0.0, constraints.maxWidth - gap * 2);
         final columns = math.max(
@@ -2025,7 +2025,7 @@ class _FileTile extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(_icon, size: 48, color: _iconColor(context)),
+            Icon(_icon, size: 96, color: _iconColor(context)),
             const SizedBox(height: Space.gap),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 116, maxHeight: 40),

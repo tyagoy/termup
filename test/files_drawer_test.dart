@@ -92,6 +92,10 @@ void main() {
 
     expect(savedSettings?.layout, FilesLayout.stacked);
     expect(find.text('.hidden'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) => widget is Icon && widget.size == 96),
+      findsWidgets,
+    );
 
     expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
 
