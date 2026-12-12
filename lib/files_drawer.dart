@@ -797,24 +797,25 @@ class _FilesDrawerState extends State<FilesDrawer> {
         decoration: BoxDecoration(
           border: Border(top: BorderSide(color: context.appColors.line)),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: _FilesActionButton(
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: Space.gap,
+            runSpacing: Space.gap,
+            children: [
+              _FilesActionButton(
                 icon: Icons.add_rounded,
                 tooltip: 'Adicionar',
                 onTap: _showCreateDialog,
               ),
-            ),
-            const SizedBox(width: Space.gap),
-            Expanded(
-              child: _FilesActionButton(
+              _FilesActionButton(
                 icon: Icons.terminal_rounded,
                 tooltip: 'Aplicar no shell\n$_path',
                 onTap: () => widget.onApplyPath(_path),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1512,7 +1513,7 @@ class _FilesActionButton extends StatelessWidget {
               ),
               side: BorderSide(color: context.appColors.line),
               minimumSize: const Size(0, 48),
-              padding: EdgeInsets.zero,
+              padding: const EdgeInsets.symmetric(horizontal: Space.pad),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(Corner.radius),
               ),
