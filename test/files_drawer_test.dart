@@ -59,5 +59,6 @@ void main() {
     expect(find.text('README.md'), findsOneWidget);
     expect(find.text('src'), findsOneWidget);
     expect(find.text('Home'), findsAtLeastNWidgets(1));
+    expect(find.text(p.basename(directory.path)), findsOneWidget);
   });
 }

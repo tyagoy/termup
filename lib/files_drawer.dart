@@ -711,22 +711,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
         ),
         child: Row(
           children: [
-            Expanded(
-              child: Tooltip(
-                message: _path,
-                waitDuration: const Duration(milliseconds: 500),
-                child: Text(
-                  _path.isEmpty ? '—' : _path,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    fontFamily: Palette.mono,
-                    color: context.appColors.text,
-                  ),
-                ),
-              ),
-            ),
+            Expanded(child: _breadcrumbs()),
             _FilesIconButton(
               icon: Icons.close_rounded,
               tooltip: 'Fechar',
@@ -736,6 +721,77 @@ class _FilesDrawerState extends State<FilesDrawer> {
         ),
       ),
     );
+  }
+
+  Widget _breadcrumbs() {
+    final crumbs = _breadcrumbSegments();
+    if (crumbs.isEmpty) {
+      return Text(
+        '—',
+        style: TextStyle(
+          fontSize: Type.base,
+          fontFamily: Palette.mono,
+          color: context.appColors.text,
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < crumbs.length; i++) ...[
+            if (i > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 16,
+                  color: context.appColors.muted,
+                ),
+              ),
+            _Breadcrumb(
+              label: crumbs[i].label,
+              path: crumbs[i].path,
+              current: i == crumbs.length - 1,
+              onTap: () => _openFolder(crumbs[i].path),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<_BreadcrumbSegment> _breadcrumbSegments() {
+    final path = _path;
+    if (path.isEmpty) return const [];
+
+    if (path.startsWith('/')) {
+      final crumbs = <_BreadcrumbSegment>[const _BreadcrumbSegment('/', '/')];
+      var current = '';
+      for (final segment in path.split('/')) {
+        if (segment.isEmpty) continue;
+        current = '$current/$segment';
+        crumbs.add(_BreadcrumbSegment(segment, current));
+      }
+      return crumbs;
+    }
+
+    final root = p.rootPrefix(path);
+    final crumbs = <_BreadcrumbSegment>[
+      _BreadcrumbSegment(
+        root.isEmpty ? path : root,
+        root.isEmpty ? path : root,
+      ),
+    ];
+    var current = root;
+    final rest = root.isEmpty ? path : path.substring(root.length);
+    for (final segment in p.split(rest)) {
+      if (segment.isEmpty) continue;
+      current = current.isEmpty ? segment : p.join(current, segment);
+      crumbs.add(_BreadcrumbSegment(segment, current));
+    }
+    return crumbs;
   }
 
   Widget _actionBar() {
@@ -885,6 +941,54 @@ class _Volume {
   final String label;
   final String path;
   final IconData icon;
+}
+
+class _BreadcrumbSegment {
+  const _BreadcrumbSegment(this.label, this.path);
+
+  final String label;
+  final String path;
+}
+
+class _Breadcrumb extends StatelessWidget {
+  const _Breadcrumb({
+    required this.label,
+    required this.path,
+    required this.current,
+    required this.onTap,
+  });
+
+  final String label;
+  final String path;
+  final bool current;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: path,
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(4),
+        hoverColor: context.appColors.hover,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: Type.base,
+              fontFamily: Palette.mono,
+              fontWeight: current ? FontWeight.w600 : FontWeight.w500,
+              color: current ? context.appColors.text : context.appColors.muted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _SidebarRow extends StatefulWidget {
