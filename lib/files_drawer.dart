@@ -42,6 +42,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   List<_FileEntry> _entries = const [];
   bool _loading = true;
   bool _remote = false;
+  bool _showHidden = false;
   String? _error;
   int _requestId = 0;
   final ScrollController _gridScroll = ScrollController();
@@ -104,10 +105,15 @@ class _FilesDrawerState extends State<FilesDrawer> {
 
       if (!mounted || id != _requestId) return;
       final remoteChanged = remote != _remote;
+      final visibleEntries = _showHidden
+          ? entries
+          : entries
+                .where((entry) => !entry.name.startsWith('.'))
+                .toList(growable: false);
       setState(() {
         _remote = remote;
         _path = target;
-        _entries = entries;
+        _entries = visibleEntries;
         _loading = false;
       });
       if (remoteChanged || _volumes.isEmpty) {
@@ -498,6 +504,11 @@ class _FilesDrawerState extends State<FilesDrawer> {
       _error = null;
     });
     _load();
+  }
+
+  void _toggleHidden() {
+    setState(() => _showHidden = !_showHidden);
+    unawaited(_load());
   }
 
   Future<void> _showDetails(_FileEntry entry) async {
@@ -901,6 +912,16 @@ class _FilesDrawerState extends State<FilesDrawer> {
                       ? 'Editar favorito'
                       : 'Adicionar aos favoritos',
                   onTap: _showFavoritesDialog,
+                ),
+                Container(width: 1, height: 24, color: context.appColors.line),
+                _FilesGroupedActionButton(
+                  icon: _showHidden
+                      ? Icons.visibility_rounded
+                      : Icons.visibility_off_rounded,
+                  tooltip: _showHidden
+                      ? 'Ocultar arquivos ocultos'
+                      : 'Mostrar arquivos ocultos',
+                  onTap: _toggleHidden,
                 ),
               ],
             ),

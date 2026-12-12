@@ -15,6 +15,7 @@ void main() {
     final directory = Directory.systemTemp.createTempSync('termup_files_');
     addTearDown(() => directory.deleteSync(recursive: true));
     File(p.join(directory.path, 'README.md')).writeAsStringSync('# hello');
+    File(p.join(directory.path, '.hidden')).writeAsStringSync('secret');
     Directory(p.join(directory.path, 'src')).createSync();
 
     final store = FavoritesStore(
@@ -63,6 +64,19 @@ void main() {
     expect(find.text('Home'), findsAtLeastNWidgets(1));
     final name = p.basename(directory.path);
     expect(find.text(name), findsOneWidget);
+    expect(find.text('.hidden'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.visibility_off_rounded));
+    await tester.pump();
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      if (find.text('.hidden').evaluate().isNotEmpty) break;
+    }
+    expect(find.text('.hidden'), findsOneWidget);
+
     expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.star_outline_rounded));
