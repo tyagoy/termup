@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'interface_theme.dart';
+import 'markdown_drawer.dart';
 import 'terminal_controller.dart';
 
 /// Right-side drawer that lists the folder of the active shell and lets the
@@ -186,6 +187,41 @@ class _FilesDrawerState extends State<FilesDrawer> {
       ),
     );
     if (mounted) _load();
+  }
+
+  bool _isMarkdown(String name) {
+    final lower = name.toLowerCase();
+    const extensions = ['.md', '.markdown', '.mdown', '.mkd'];
+    return extensions.any((extension) => lower.endsWith(extension));
+  }
+
+  Future<void> _openMarkdown(_FileEntry entry) async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Markdown',
+      barrierColor: context.appColors.scrim,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => MarkdownDrawer(
+        controller: widget.controller,
+        title: entry.name,
+        path: entry.path,
+        remote: _remote,
+      ),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
   }
 
   Future<void> _showCreateDialog() async {
@@ -415,11 +451,16 @@ class _FilesDrawerState extends State<FilesDrawer> {
           itemCount: _entries.length,
           itemBuilder: (context, index) {
             final entry = _entries[index];
+            final markdown = !entry.isDirectory && _isMarkdown(entry.name);
             return _FileTile(
               entry: entry,
-              onOpen: () => _showDetails(entry),
-              onNavigate: entry.isDirectory
+              onTap: entry.isDirectory
                   ? () => _openFolder(entry.path)
+                  : markdown
+                  ? () => _openMarkdown(entry)
+                  : () => _showDetails(entry),
+              onDoubleTap: entry.isDirectory || markdown
+                  ? () => _showDetails(entry)
                   : null,
             );
           },
@@ -774,22 +815,17 @@ class _CreateRadioDot extends StatelessWidget {
 String _quoteShellPath(String value) => "'${value.replaceAll("'", "'\\''")}'";
 
 class _FileTile extends StatelessWidget {
-  const _FileTile({
-    required this.entry,
-    required this.onOpen,
-    required this.onNavigate,
-  });
+  const _FileTile({required this.entry, required this.onTap, this.onDoubleTap});
 
   final _FileEntry entry;
-  final VoidCallback onOpen;
-  final VoidCallback? onNavigate;
+  final VoidCallback onTap;
+  final VoidCallback? onDoubleTap;
 
   @override
   Widget build(BuildContext context) {
-    final navigates = onNavigate != null;
     return InkWell(
-      onTap: navigates ? onNavigate : onOpen,
-      onDoubleTap: navigates ? onOpen : null,
+      onTap: onTap,
+      onDoubleTap: onDoubleTap,
       mouseCursor: SystemMouseCursors.click,
       borderRadius: BorderRadius.circular(Corner.radius),
       hoverColor: context.appColors.hover,
