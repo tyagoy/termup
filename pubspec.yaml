@@ -20,6 +20,7 @@ dependencies:
   flutter_markdown_plus: ^1.1.0
   re_editor: ^0.10.0
   re_highlight: ^0.0.3
+  flutter_svg: ^2.3.4
 
 dev_dependencies:
   flutter_test:
@@ -30,6 +31,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/termup.png
+    - assets/icons/
     - assets/themes/
     - assets/fonts/licenses/
   fonts:

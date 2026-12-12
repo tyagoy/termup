@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 
 import 'code_viewer_drawer.dart';
@@ -929,11 +930,18 @@ class _FilesDrawerState extends State<FilesDrawer> {
               ]),
               _groupedActions([
                 _FilesGroupedActionButton(
-                  icon: Icons.account_tree_rounded,
                   tooltip: 'Abrir Gitools',
                   onTap: widget.onOpenGit == null
                       ? null
                       : () => widget.onOpenGit!(_path),
+                  iconBuilder: (color) => SvgPicture.asset(
+                    'assets/icons/git-scm.svg',
+                    width: IconSize.base,
+                    height: IconSize.base,
+                    colorFilter: widget.onOpenGit == null
+                        ? ColorFilter.mode(color, BlendMode.srcIn)
+                        : null,
+                  ),
                 ),
               ]),
             ],
@@ -2219,18 +2227,23 @@ class _FilesIconButton extends StatelessWidget {
 
 class _FilesGroupedActionButton extends StatelessWidget {
   const _FilesGroupedActionButton({
-    required this.icon,
+    this.icon,
+    this.iconBuilder,
     required this.tooltip,
     required this.onTap,
-  });
+  }) : assert(icon != null || iconBuilder != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget Function(Color color)? iconBuilder;
   final String tooltip;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final color = enabled
+        ? context.appColors.text
+        : context.appColors.muted.withValues(alpha: 0.35);
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -2243,14 +2256,14 @@ class _FilesGroupedActionButton extends StatelessWidget {
           height: 48,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.pad),
-            child: Icon(
-              icon,
-              size: IconSize.base,
-              semanticLabel: tooltip,
-              color: enabled
-                  ? context.appColors.text
-                  : context.appColors.muted.withValues(alpha: 0.35),
-            ),
+            child: iconBuilder != null
+                ? iconBuilder!(color)
+                : Icon(
+                    icon,
+                    size: IconSize.base,
+                    semanticLabel: tooltip,
+                    color: color,
+                  ),
           ),
         ),
       ),

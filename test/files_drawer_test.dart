@@ -72,7 +72,7 @@ void main() {
     expect(find.text(name), findsOneWidget);
     expect(find.text('.hidden'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.account_tree_rounded));
+    await tester.tap(find.byTooltip('Abrir Gitools'));
     await tester.pump();
     expect(gitPath, directory.path);
 
