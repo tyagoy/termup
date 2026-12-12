@@ -791,10 +791,17 @@ class _FilesDrawerState extends State<FilesDrawer> {
         children: [
           for (var i = 0; i < crumbs.length; i++) ...[
             if (i > 0)
-              Container(
-                width: 1,
-                height: 18,
-                color: context.appColors.muted.withValues(alpha: 0.5),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  '>',
+                  style: TextStyle(
+                    fontSize: 16,
+                    height: 1,
+                    fontFamily: Palette.mono,
+                    color: context.appColors.muted,
+                  ),
+                ),
               ),
             _Breadcrumb(
               label: crumbs[i].label,
