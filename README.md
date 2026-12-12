@@ -400,3 +400,8 @@ TERMUP_E2E=1 \
 LD_LIBRARY_PATH=build/linux/x64/debug/bundle/lib \
   flutter test test/pty_smoke_test.dart
 ```
+
+## Licença
+
+MIT. Veja [LICENSE](LICENSE). As fontes embutidas têm licenças próprias (SIL
+OFL) em `assets/fonts/licenses/`.
