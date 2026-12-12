@@ -844,31 +844,39 @@ class _FilesDrawerState extends State<FilesDrawer> {
         ),
         child: Align(
           alignment: Alignment.centerRight,
-          child: Wrap(
-            alignment: WrapAlignment.end,
-            spacing: Space.gap,
-            runSpacing: Space.gap,
-            children: [
-              _FilesActionButton(
-                icon: Icons.add_rounded,
-                tooltip: 'Adicionar',
-                onTap: _showCreateDialog,
-              ),
-              _FilesActionButton(
-                icon: Icons.terminal_rounded,
-                tooltip: 'Aplicar no shell\n$_path',
-                onTap: () => widget.onApplyPath(_path),
-              ),
-              _FilesActionButton(
-                icon: _isCurrentFavorite
-                    ? Icons.star_rounded
-                    : Icons.star_outline_rounded,
-                tooltip: _isCurrentFavorite
-                    ? 'Editar favorito'
-                    : 'Adicionar aos favoritos',
-                onTap: _showFavoritesDialog,
-              ),
-            ],
+          child: Material(
+            color: context.appColors.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Corner.radius),
+              side: BorderSide(color: context.appColors.line),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _FilesGroupedActionButton(
+                  icon: Icons.add_rounded,
+                  tooltip: 'Adicionar',
+                  onTap: _showCreateDialog,
+                ),
+                Container(width: 1, height: 24, color: context.appColors.line),
+                _FilesGroupedActionButton(
+                  icon: Icons.terminal_rounded,
+                  tooltip: 'Aplicar no shell\n$_path',
+                  onTap: () => widget.onApplyPath(_path),
+                ),
+                Container(width: 1, height: 24, color: context.appColors.line),
+                _FilesGroupedActionButton(
+                  icon: _isCurrentFavorite
+                      ? Icons.star_rounded
+                      : Icons.star_outline_rounded,
+                  tooltip: _isCurrentFavorite
+                      ? 'Editar favorito'
+                      : 'Adicionar aos favoritos',
+                  onTap: _showFavoritesDialog,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1801,8 +1809,8 @@ class _FilesIconButton extends StatelessWidget {
   }
 }
 
-class _FilesActionButton extends StatelessWidget {
-  const _FilesActionButton({
+class _FilesGroupedActionButton extends StatelessWidget {
+  const _FilesGroupedActionButton({
     required this.icon,
     required this.tooltip,
     required this.onTap,
@@ -1817,26 +1825,26 @@ class _FilesActionButton extends StatelessWidget {
     final enabled = onTap != null;
     return Tooltip(
       message: tooltip,
-      child: OutlinedButton(
-        onPressed: onTap,
-        style:
-            OutlinedButton.styleFrom(
-              foregroundColor: context.appColors.text,
-              disabledForegroundColor: context.appColors.muted.withValues(
-                alpha: 0.35,
-              ),
-              side: BorderSide(color: context.appColors.line),
-              minimumSize: const Size(0, 48),
-              padding: const EdgeInsets.symmetric(horizontal: Space.pad),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(Corner.radius),
-              ),
-            ).copyWith(
-              mouseCursor: WidgetStatePropertyAll(
-                enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-              ),
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        hoverColor: context.appColors.hover,
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+            child: Icon(
+              icon,
+              size: IconSize.base,
+              semanticLabel: tooltip,
+              color: enabled
+                  ? context.appColors.text
+                  : context.appColors.muted.withValues(alpha: 0.35),
             ),
-        child: Icon(icon, size: IconSize.base, semanticLabel: tooltip),
+          ),
+        ),
       ),
     );
   }
