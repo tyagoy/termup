@@ -693,6 +693,8 @@ class _TerminalPageState extends State<TerminalPage> {
                                     visible: _drawerOpen,
                                     onApplyPath: _applyPathToShell,
                                     onClose: _closeDrawer,
+                                    onOpenGit: () =>
+                                        _toggleDrawer(_DrawerKind.git),
                                     filesSettings: _settings.files,
                                     onFilesSettingsChanged: _applyFilesSettings,
                                   ),

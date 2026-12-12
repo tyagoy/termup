@@ -24,6 +24,7 @@ class FilesDrawer extends StatefulWidget {
     required this.visible,
     required this.onApplyPath,
     required this.onClose,
+    this.onOpenGit,
     this.favoritesStore,
     this.filesSettings = const FilesSettings(),
     this.onFilesSettingsChanged,
@@ -34,6 +35,7 @@ class FilesDrawer extends StatefulWidget {
   final bool visible;
   final ValueChanged<String> onApplyPath;
   final VoidCallback onClose;
+  final VoidCallback? onOpenGit;
   final FavoritesStore? favoritesStore;
   final FilesSettings filesSettings;
   final ValueChanged<FilesSettings>? onFilesSettingsChanged;
@@ -894,28 +896,22 @@ class _FilesDrawerState extends State<FilesDrawer> {
         ),
         child: Align(
           alignment: Alignment.centerRight,
-          child: Material(
-            color: context.appColors.surface,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(Corner.radius),
-              side: BorderSide(color: context.appColors.line),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: Space.gap,
+            runSpacing: Space.gap,
+            children: [
+              _groupedActions([
                 _FilesGroupedActionButton(
                   icon: Icons.add_rounded,
                   tooltip: 'Adicionar',
                   onTap: _showCreateDialog,
                 ),
-                Container(width: 1, height: 24, color: context.appColors.line),
                 _FilesGroupedActionButton(
                   icon: Icons.location_on_rounded,
                   tooltip: 'Aplicar no shell\n$_path',
                   onTap: () => widget.onApplyPath(_path),
                 ),
-                Container(width: 1, height: 24, color: context.appColors.line),
                 _FilesGroupedActionButton(
                   icon: _isCurrentFavorite
                       ? Icons.star_rounded
@@ -925,16 +921,43 @@ class _FilesDrawerState extends State<FilesDrawer> {
                       : 'Adicionar aos favoritos',
                   onTap: _showFavoritesDialog,
                 ),
-                Container(width: 1, height: 24, color: context.appColors.line),
                 _FilesGroupedActionButton(
                   icon: Icons.visibility_rounded,
                   tooltip: 'Configurações de exibição',
                   onTap: _showDisplaySettingsDialog,
                 ),
-              ],
-            ),
+              ]),
+              _groupedActions([
+                _FilesGroupedActionButton(
+                  icon: Icons.account_tree_rounded,
+                  tooltip: 'Abrir Gitools',
+                  onTap: widget.onOpenGit,
+                ),
+              ]),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _groupedActions(List<Widget> buttons) {
+    return Material(
+      color: context.appColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var index = 0; index < buttons.length; index++) ...[
+            buttons[index],
+            if (index < buttons.length - 1)
+              Container(width: 1, height: 24, color: context.appColors.line),
+          ],
+        ],
       ),
     );
   }
