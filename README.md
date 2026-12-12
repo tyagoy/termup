@@ -2,7 +2,7 @@
 
 Emulador de terminal minimalista para Flutter Desktop (Linux, Windows e macOS),
 com abas de shells independentes, menu de contexto no terminal e drawers para
-scripts e arquivos.
+automações e arquivos.
 
 - Emulação VT100/ANSI com [`xterm3`](https://pub.dev/packages/xterm3)
   (`TerminalView`).
@@ -109,7 +109,7 @@ test/
   pty_smoke_test.dart     # integração real (opt-in, veja abaixo)
 ```
 
-## Catálogo de scripts (CRUD)
+## Catálogo de automações (CRUD)
 
 Cada item do catálogo tem **nome**, **caminho do arquivo** e o **contexto de
 execução** (`pwd` ou `script`). O formulário ocupa 100% da largura disponível,
@@ -126,7 +126,7 @@ No drawer:
 - **editar** (ícone de lápis): troca nome, caminho e/ou contexto; o próprio
   formulário de edição tem o botão **EXCLUIR**;
 - **excluir** (ícone de lixeira): remove o item da lista, com confirmação;
-- **clicar no item**: envia o comando do script para o pty ativo, usando o
+- **clicar no item**: envia o comando da automação para o pty ativo, usando o
   contexto gravado naquele registro.
 
 Validações: nome obrigatório, caminho absoluto ou `~/...`, arquivo precisa
@@ -137,7 +137,7 @@ existir e não pode haver nome ou caminho duplicado.
 Criar, editar e excluir alteram **somente** o `scripts.json`. O app nunca cria,
 sobrescreve ou apaga o arquivo apontado:
 
-- excluir um item não apaga o script do disco;
+- excluir um item não apaga o arquivo da automação do disco;
 - editar troca apenas nome/caminho do cadastro, nunca o conteúdo;
 - o formulário e a confirmação de exclusão avisam isso explicitamente.
 
@@ -184,12 +184,12 @@ visível e mantém o buffer de cada shell. A aba ativa é fechada pela opção
 A **barra de título da janela** mostra o caminho completo da aba ativa e
 acompanha o `cd` do shell e a troca de abas.
 
-Executar scripts, **REINICIAR** e o foco do teclado atuam sempre na aba ativa.
+Executar automações, **REINICIAR** e o foco do teclado atuam sempre na aba ativa.
 
-## Drawer de scripts (à direita)
+## Drawer de automações (à direita)
 
 Ocupa 100% da largura disponível, limitado a **720 px**. Abre pela opção
-**SCRIPTS** do menu de contexto ou por `Ctrl+Shift+E`; fecha com `Esc` ou
+**AUTOMAÇÕES** do menu de contexto ou por `Ctrl+Shift+E`; fecha com `Esc` ou
 clicando no scrim.
 Ele entra deslizando da direita e o terminal continua visível (escurecido)
 atrás.
@@ -198,17 +198,17 @@ Estrutura, inspirada em um painel lateral de dashboard:
 
 - cabeçalho com o botão **adicionar** (o botão atualizar foi removido; a lista se
   atualiza sozinha quando a pasta muda);
-- lista com uma linha por script (ícone de event, nome e botão de configurações),
+- lista com uma linha por automação (ícone de event, nome e botão de configurações),
   separadas por divisórias; clique na linha executa, o botão de configurações abre
   direto o modal de edição e o caminho aparece no tooltip.
 
 Ao executar, o drawer fecha e o foco volta ao terminal.
 
-Como o catálogo aponta para arquivos locais, executar um script enquanto o shell
-ativo está em uma sessão SSH envia o **conteúdo** do script (em base64) para o
+Como o catálogo aponta para arquivos locais, executar uma automação enquanto o shell
+ativo está em uma sessão SSH envia o **conteúdo** da automação (em base64) para o
 host remoto. Ele é gravado em um arquivo temporário em `/tmp`, executado no
-diretório atual remoto e removido em seguida. O conteúdo do script não é exibido
-no terminal; apenas a saída do script e uma linha curta de execução do arquivo
+diretório atual remoto e removido em seguida. O conteúdo da automação não é exibido
+no terminal; apenas a saída da automação e uma linha curta de execução do arquivo
 temporário.
 
 ## Drawer de arquivos
@@ -247,18 +247,18 @@ O modal **Propriedades** também funciona no host remoto:
 O shell remoto precisa ser compatível com comandos POSIX (`pwd`, `printf`, `[`,
 `stat`, `mv`, `chmod`, `rm`, `rmdir`, globs).
 
-## Contexto de execução (por script)
+## Contexto de execução (por automação)
 
 Cada registro guarda o próprio contexto, escolhido no formulário de criar/editar.
 O select mostra uma frase curta em vez da palavra-chave (ex.: "Executa dentro da
-pasta do script"):
+pasta da automação"):
 
 | Contexto | Comando enviado ao pty                                |
 | -------- | ----------------------------------------------------- |
 | `pwd`    | `'/caminho/script.sh'` (no diretório atual do shell)  |
 | `script` | `(cd -- '/pasta' && '/pasta/script.sh')`              |
 
-O contexto `script` garante que arquivos vizinhos ao script sejam encontrados. No
+O contexto `script` garante que arquivos vizinhos à automação sejam encontrados. No
 Windows os comandos usam PowerShell (`Set-Location -LiteralPath ...; & ...`).
 
 ## Opções
@@ -359,7 +359,7 @@ Clique com o **botão direito** no terminal para abrir o menu:
   do buffer que correspondem ficam destacadas com a cor escolhida. O padrão e a
   cor ficam na memória para a próxima busca; aplicar vazio remove o destaque e
   novos dados que chegam ao buffer recebem o destaque automaticamente;
-- **SCRIPTS** / **ARQUIVOS**: abrem os drawers;
+- **AUTOMAÇÕES** / **ARQUIVOS**: abrem os drawers;
 - **REINICIAR**: reinicia o shell ativo;
 - **TERMINAL**: cria uma nova aba/shell;
 - **OPÇÕES**: abre o drawer de configurações;

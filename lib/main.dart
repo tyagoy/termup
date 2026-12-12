@@ -915,7 +915,7 @@ class _TerminalMenu extends StatelessWidget {
             Divider(height: 1, thickness: 1, color: context.appColors.line),
             _MenuAction(
               icon: Icons.bolt_rounded,
-              label: 'SCRIPTS',
+              label: 'AUTOMAÇÕES',
               onTap: () => onAction('scripts'),
             ),
             _MenuAction(

@@ -120,7 +120,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
         child: Row(
           children: [
             Text(
-              'Scripts',
+              'Automações',
               style: TextStyle(
                 fontSize: Type.base,
                 fontWeight: FontWeight.w600,
@@ -130,7 +130,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
             const Spacer(),
             _HeaderIconButton(
               icon: Icons.add_rounded,
-              tooltip: 'Criar Script',
+              tooltip: 'Criar Automação',
               onTap: _create,
             ),
           ],
@@ -214,7 +214,7 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
                 ),
                 const SizedBox(height: Space.gap),
                 Text(
-                  'Nenhum Script',
+                  'Nenhuma Automação',
                   style: TextStyle(
                     fontSize: Type.base,
                     color: context.appColors.muted,
@@ -462,7 +462,7 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
     for (final entry in widget.store.entries) {
       if (entry.id == currentId) continue;
       if (entry.name.toLowerCase() == name.toLowerCase()) {
-        return _fail('já existe um script com esse nome');
+        return _fail('já existe uma automação com esse nome');
       }
       if (_samePath(entry.path, path)) {
         return _fail('esse caminho já está cadastrado');
@@ -540,7 +540,7 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
               color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
-                editing ? 'Editar Script' : 'Novo Script',
+                editing ? 'Editar Automação' : 'Nova Automação',
                 style: TextStyle(
                   fontSize: Type.base,
                   fontWeight: FontWeight.w600,
@@ -666,7 +666,7 @@ class _DeleteScriptDialog extends StatelessWidget {
               color: context.appColors.bg,
               padding: const EdgeInsets.all(Space.pad),
               child: Text(
-                'Excluir Script',
+                'Excluir Automação',
                 style: TextStyle(
                   fontSize: Type.base,
                   fontWeight: FontWeight.w600,
@@ -755,7 +755,7 @@ class _ContextSelect extends StatelessWidget {
       (
         RunContext.scriptDirectory,
         Icons.folder_outlined,
-        'Executa dentro da pasta do script',
+        'Executa dentro da pasta da automação',
       ),
     ];
 
