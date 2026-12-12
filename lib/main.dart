@@ -600,7 +600,7 @@ class _TerminalPageState extends State<TerminalPage> {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final maxDrawerWidth = _drawerKind == _DrawerKind.files
-                        ? 1080.0
+                        ? 1400.0
                         : 720.0;
                     final drawerWidth = math.min(
                       maxDrawerWidth,

@@ -5,10 +5,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
-import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'code_viewer_drawer.dart';
+import 'favorites_store.dart';
 import 'interface_theme.dart';
 import 'markdown_drawer.dart';
+import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'script_store.dart' show defaultHomeDirectory;
 import 'terminal_controller.dart';
 
 /// Right-side drawer that lists the folder of the active shell and lets the
@@ -21,6 +23,7 @@ class FilesDrawer extends StatefulWidget {
     required this.visible,
     required this.onApplyPath,
     required this.onClose,
+    this.favoritesStore,
   });
 
   final TerminalController controller;
@@ -28,6 +31,7 @@ class FilesDrawer extends StatefulWidget {
   final bool visible;
   final ValueChanged<String> onApplyPath;
   final VoidCallback onClose;
+  final FavoritesStore? favoritesStore;
 
   @override
   State<FilesDrawer> createState() => _FilesDrawerState();
@@ -41,6 +45,12 @@ class _FilesDrawerState extends State<FilesDrawer> {
   String? _error;
   int _requestId = 0;
   final ScrollController _gridScroll = ScrollController();
+  late final FavoritesStore _favoritesStore =
+      widget.favoritesStore ?? FavoritesStore();
+  List<_Volume> _volumes = const [];
+  List<FavoriteEntry> _favorites = const [];
+  String _activeHome = defaultHomeDirectory();
+  int _sidebarRequestId = 0;
 
   @override
   void initState() {
@@ -93,14 +103,19 @@ class _FilesDrawerState extends State<FilesDrawer> {
       }
 
       if (!mounted || id != _requestId) return;
+      final remoteChanged = remote != _remote;
       setState(() {
         _remote = remote;
         _path = target;
         _entries = entries;
         _loading = false;
       });
+      if (remoteChanged || _volumes.isEmpty) {
+        unawaited(_loadSidebar(remote));
+      }
     } catch (_) {
       if (!mounted || id != _requestId) return;
+      final remoteChanged = remote != _remote;
       setState(() {
         _remote = remote;
         _entries = const [];
@@ -109,7 +124,264 @@ class _FilesDrawerState extends State<FilesDrawer> {
             : 'Não foi possível abrir a pasta.';
         _loading = false;
       });
+      if (remoteChanged || _volumes.isEmpty) {
+        unawaited(_loadSidebar(remote));
+      }
     }
+  }
+
+  Future<void> _loadSidebar(bool remote) async {
+    final id = ++_sidebarRequestId;
+    final activeHome = await _resolveActiveHome(remote);
+    final favorites = await _favoritesStore.load();
+    final volumes = await _loadVolumes(remote, activeHome);
+    if (!mounted || id != _sidebarRequestId) return;
+    setState(() {
+      _activeHome = activeHome;
+      _favorites = favorites;
+      _volumes = volumes;
+    });
+  }
+
+  Future<String> _resolveActiveHome(bool remote) async {
+    if (!remote) return defaultHomeDirectory();
+    final output = await widget.controller.runShellCommand(
+      'printf %s "\$HOME"',
+      hideTrailingPrompt: true,
+      timeout: const Duration(seconds: 5),
+    );
+    final value = output?.trim();
+    if (value != null && value.isNotEmpty) return value;
+    final cwd = widget.controller.currentDirectory;
+    return cwd.isNotEmpty ? cwd : '/';
+  }
+
+  Future<List<_Volume>> _loadVolumes(bool remote, String activeHome) async {
+    String? raw;
+    if (remote) {
+      raw = await widget.controller.runShellCommand(
+        'cat /proc/mounts 2>/dev/null',
+        hideTrailingPrompt: true,
+        timeout: const Duration(seconds: 8),
+      );
+    } else if (Platform.isLinux) {
+      try {
+        raw = await File('/proc/self/mounts').readAsString();
+      } catch (_) {
+        try {
+          raw = await File('/proc/mounts').readAsString();
+        } catch (_) {}
+      }
+    }
+
+    final byPath = <String, _Volume>{};
+    if (raw != null) {
+      for (final line in raw.split('\n')) {
+        final fields = line.split(' ');
+        if (fields.length < 3) continue;
+        final mount = _unescapeMount(fields[1]);
+        final fstype = fields[2];
+        final options = fields.length > 3 ? fields[3] : '';
+        if (fstype == 'btrfs' &&
+            options.contains('subvol=') &&
+            mount != '/' &&
+            mount != '/home') {
+          continue;
+        }
+        if (!_isRealVolume(mount, fstype)) continue;
+        byPath[mount] = _Volume(
+          label: _volumeLabel(mount, activeHome),
+          path: mount,
+          icon: _volumeIcon(mount, activeHome),
+        );
+      }
+    }
+
+    if (byPath.isEmpty) {
+      byPath['/'] = const _Volume(
+        label: 'Sistema',
+        path: '/',
+        icon: Icons.storage_rounded,
+      );
+      if (activeHome.isNotEmpty && activeHome != '/') {
+        byPath[activeHome] = _Volume(
+          label: 'Home',
+          path: activeHome,
+          icon: Icons.home_rounded,
+        );
+      }
+    }
+
+    final volumes = byPath.values.toList()
+      ..sort((a, b) {
+        if (a.path == '/') return -1;
+        if (b.path == '/') return 1;
+        if (a.path == activeHome) return -1;
+        if (b.path == activeHome) return 1;
+        return a.path.compareTo(b.path);
+      });
+    return volumes;
+  }
+
+  bool _isRealVolume(String mount, String fstype) {
+    if (!mount.startsWith('/')) return false;
+    if (mount == '/') return true;
+    const pseudo = {
+      'proc',
+      'sysfs',
+      'devtmpfs',
+      'devpts',
+      'tmpfs',
+      'cgroup',
+      'cgroup2',
+      'securityfs',
+      'pstore',
+      'bpf',
+      'tracefs',
+      'debugfs',
+      'configfs',
+      'fusectl',
+      'mqueue',
+      'hugetlbfs',
+      'nsfs',
+      'autofs',
+      'binfmt_misc',
+      'rpc_pipefs',
+      'efivarfs',
+      'fuse.gvfsd-fuse',
+      'fuse.portal',
+    };
+    if (pseudo.contains(fstype)) return false;
+    if (mount == '/home' || mount == '/boot' || mount == '/boot/efi') {
+      return true;
+    }
+    if (mount.startsWith('/media/') ||
+        mount.startsWith('/run/media/') ||
+        mount.startsWith('/mnt/')) {
+      return true;
+    }
+    if (mount.startsWith('/proc') ||
+        mount.startsWith('/sys') ||
+        mount.startsWith('/dev') ||
+        mount.startsWith('/run') ||
+        mount.startsWith('/snap') ||
+        mount.startsWith('/var/snap') ||
+        mount.startsWith('/var/lib/docker') ||
+        mount.startsWith('/var/lib/containers')) {
+      return false;
+    }
+    return mount.split('/').length <= 3;
+  }
+
+  String _unescapeMount(String value) {
+    return value.replaceAllMapped(RegExp(r'\\([0-7]{3})'), (match) {
+      return String.fromCharCode(int.parse(match.group(1)!, radix: 8));
+    });
+  }
+
+  String _volumeLabel(String mount, String activeHome) {
+    if (mount == '/') return 'Sistema';
+    if (mount == activeHome || mount == '/home') return 'Home';
+    if (mount.startsWith('/media/') ||
+        mount.startsWith('/run/media/') ||
+        mount.startsWith('/mnt/')) {
+      final base = p.basename(mount);
+      return base.isEmpty ? mount : base;
+    }
+    return mount;
+  }
+
+  IconData _volumeIcon(String mount, String activeHome) {
+    if (mount == '/') return Icons.storage_rounded;
+    if (mount == activeHome || mount == '/home') return Icons.home_rounded;
+    if (mount.startsWith('/media/') || mount.startsWith('/run/media/')) {
+      return Icons.usb_rounded;
+    }
+    return Icons.folder_rounded;
+  }
+
+  String _favoritePath(FavoriteEntry favorite) {
+    final localHome = defaultHomeDirectory();
+    final path = favorite.path;
+    if (_activeHome == localHome) return path;
+    if (path == localHome) return _activeHome;
+    final prefix = '$localHome${p.separator}';
+    if (path.startsWith(prefix)) {
+      return '$_activeHome${path.substring(localHome.length)}';
+    }
+    return path;
+  }
+
+  Widget _favoriteRow(FavoriteEntry favorite) {
+    final path = _favoritePath(favorite);
+    return _SidebarRow(
+      icon: Icons.star_rounded,
+      label: favorite.name,
+      tooltip: path,
+      selected: path == _path,
+      onTap: () => _openFolder(path),
+    );
+  }
+
+  Widget _sidebarSection({
+    required String title,
+    required String empty,
+    required List<Widget> rows,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            Space.pad,
+            Space.gap,
+            Space.pad,
+            Space.gap,
+          ),
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: Type.base,
+              fontWeight: FontWeight.w600,
+              color: context.appColors.muted,
+            ),
+          ),
+        ),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+            child: Text(
+              empty,
+              style: TextStyle(
+                fontSize: Type.base,
+                color: context.appColors.muted,
+              ),
+            ),
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: context.appColors.panel,
+              borderRadius: BorderRadius.circular(Corner.radius),
+              border: Border.all(color: context.appColors.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  rows[i],
+                  if (i < rows.length - 1)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: context.appColors.line,
+                    ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
   Future<List<_FileEntry>?> _listShellDirectory(String path) async {
@@ -328,18 +600,103 @@ class _FilesDrawerState extends State<FilesDrawer> {
       color: context.appColors.surface,
       elevation: 24,
       shadowColor: Colors.black,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _titleBar(),
-          _actionBar(),
-          Expanded(child: _body()),
-        ],
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: context.appColors.line)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: 260, child: _leftPane()),
+            Container(width: 1, color: context.appColors.line),
+            Expanded(child: _rightPane()),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _titleBar() {
+  Widget _leftPane() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _leftTitleBar(),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(Space.gap),
+            children: [
+              _sidebarSection(
+                title: 'Volumes',
+                empty: 'Nenhum volume',
+                rows: [
+                  for (final volume in _volumes)
+                    _SidebarRow(
+                      icon: volume.icon,
+                      label: volume.label,
+                      tooltip: volume.path,
+                      selected: volume.path == _path,
+                      onTap: () => _openFolder(volume.path),
+                    ),
+                ],
+              ),
+              const SizedBox(height: Space.pad),
+              _sidebarSection(
+                title: 'Favoritos',
+                empty: 'Nenhum favorito',
+                rows: [
+                  for (final favorite in _favorites) _favoriteRow(favorite),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _leftTitleBar() {
+    return Material(
+      color: context.appColors.bg,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(
+          Space.pad,
+          Space.gap,
+          Space.gap,
+          Space.gap,
+        ),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.appColors.line)),
+        ),
+        child: SizedBox(
+          height: 40,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Arquivos',
+              style: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
+                color: context.appColors.text,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rightPane() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _rightTitleBar(),
+        _actionBar(),
+        Expanded(child: _body()),
+      ],
+    );
+  }
+
+  Widget _rightTitleBar() {
     return Material(
       color: context.appColors.bg,
       child: Container(
@@ -354,15 +711,22 @@ class _FilesDrawerState extends State<FilesDrawer> {
         ),
         child: Row(
           children: [
-            Text(
-              'Arquivos',
-              style: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w600,
-                color: context.appColors.text,
+            Expanded(
+              child: Tooltip(
+                message: _path,
+                waitDuration: const Duration(milliseconds: 500),
+                child: Text(
+                  _path.isEmpty ? '—' : _path,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    fontFamily: Palette.mono,
+                    color: context.appColors.text,
+                  ),
+                ),
               ),
             ),
-            const Spacer(),
             _FilesIconButton(
               icon: Icons.close_rounded,
               tooltip: 'Fechar',
@@ -513,6 +877,90 @@ class _FileEntry {
   final String path;
   final String name;
   final bool isDirectory;
+}
+
+class _Volume {
+  const _Volume({required this.label, required this.path, required this.icon});
+
+  final String label;
+  final String path;
+  final IconData icon;
+}
+
+class _SidebarRow extends StatefulWidget {
+  const _SidebarRow({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_SidebarRow> createState() => _SidebarRowState();
+}
+
+class _SidebarRowState extends State<_SidebarRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: widget.tooltip,
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: widget.onTap,
+        onHover: (value) => setState(() => _hover = value),
+        mouseCursor: SystemMouseCursors.click,
+        hoverColor: Colors.transparent,
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: Space.gap,
+          ),
+          color: widget.selected
+              ? context.appColors.selection
+              : _hover
+              ? context.appColors.hover
+              : Colors.transparent,
+          child: Row(
+            children: [
+              Icon(
+                widget.icon,
+                size: 20,
+                color: widget.selected
+                    ? context.appColors.accent
+                    : context.appColors.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: context.appColors.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 enum _CreateKind { folder, file, link }
