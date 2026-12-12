@@ -692,6 +692,7 @@ class _TerminalPageState extends State<TerminalPage> {
                                     initialPath: controller.currentDirectory,
                                     visible: _drawerOpen,
                                     onApplyPath: _applyPathToShell,
+                                    onClose: _closeDrawer,
                                   ),
                                   _DrawerKind.git => GitDrawer(
                                     controller: controller,

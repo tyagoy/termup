@@ -20,12 +20,14 @@ class FilesDrawer extends StatefulWidget {
     required this.initialPath,
     required this.visible,
     required this.onApplyPath,
+    required this.onClose,
   });
 
   final TerminalController controller;
   final String initialPath;
   final bool visible;
   final ValueChanged<String> onApplyPath;
+  final VoidCallback onClose;
 
   @override
   State<FilesDrawer> createState() => _FilesDrawerState();
@@ -330,7 +332,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _titleBar(),
-          _header(),
+          _actionBar(),
           Expanded(child: _body()),
         ],
       ),
@@ -362,9 +364,9 @@ class _FilesDrawerState extends State<FilesDrawer> {
             ),
             const Spacer(),
             _FilesIconButton(
-              icon: Icons.add_rounded,
-              tooltip: 'Adicionar',
-              onTap: _showCreateDialog,
+              icon: Icons.close_rounded,
+              tooltip: 'Fechar',
+              onTap: widget.onClose,
             ),
           ],
         ),
@@ -372,14 +374,14 @@ class _FilesDrawerState extends State<FilesDrawer> {
     );
   }
 
-  Widget _header() {
+  Widget _actionBar() {
     return Material(
       color: context.appColors.panel,
       child: Container(
         padding: const EdgeInsets.fromLTRB(
           Space.pad,
           Space.gap,
-          Space.gap,
+          Space.pad,
           Space.gap,
         ),
         decoration: BoxDecoration(
@@ -388,38 +390,27 @@ class _FilesDrawerState extends State<FilesDrawer> {
         child: Row(
           children: [
             Expanded(
-              child: Tooltip(
-                message: '$_path\nAplicar no Shell',
-                waitDuration: const Duration(milliseconds: 500),
-                child: InkWell(
-                  onTap: () => widget.onApplyPath(_path),
-                  mouseCursor: SystemMouseCursors.click,
-                  borderRadius: BorderRadius.circular(Corner.radius),
-                  hoverColor: context.appColors.hover,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Space.gap,
-                      vertical: Space.gap,
-                    ),
-                    child: Text(
-                      _path,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: Type.base,
-                        fontFamily: Palette.mono,
-                        color: context.appColors.text,
-                      ),
-                    ),
-                  ),
-                ),
+              child: _FilesActionButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Adicionar',
+                onTap: _showCreateDialog,
               ),
             ),
             const SizedBox(width: Space.gap),
-            _FilesIconButton(
-              icon: Icons.arrow_upward_rounded,
-              tooltip: 'Subir',
-              onTap: _canGoUp ? _goUp : null,
+            Expanded(
+              child: _FilesActionButton(
+                icon: Icons.terminal_rounded,
+                tooltip: 'Aplicar no shell\n$_path',
+                onTap: () => widget.onApplyPath(_path),
+              ),
+            ),
+            const SizedBox(width: Space.gap),
+            Expanded(
+              child: _FilesActionButton(
+                icon: Icons.arrow_upward_rounded,
+                tooltip: 'Subir',
+                onTap: _canGoUp ? _goUp : null,
+              ),
             ),
           ],
         ),
@@ -937,6 +928,47 @@ class _FilesIconButton extends StatelessWidget {
                 : context.appColors.muted.withValues(alpha: 0.35),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _FilesActionButton extends StatelessWidget {
+  const _FilesActionButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Tooltip(
+      message: tooltip,
+      child: OutlinedButton(
+        onPressed: onTap,
+        style:
+            OutlinedButton.styleFrom(
+              foregroundColor: context.appColors.text,
+              disabledForegroundColor: context.appColors.muted.withValues(
+                alpha: 0.35,
+              ),
+              side: BorderSide(color: context.appColors.line),
+              minimumSize: const Size(0, 48),
+              padding: EdgeInsets.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(Corner.radius),
+              ),
+            ).copyWith(
+              mouseCursor: WidgetStatePropertyAll(
+                enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+              ),
+            ),
+        child: Icon(icon, size: IconSize.base, semanticLabel: tooltip),
       ),
     );
   }
