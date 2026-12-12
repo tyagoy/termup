@@ -738,7 +738,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
       color: context.appColors.bg,
       child: Container(
         padding: const EdgeInsets.fromLTRB(
-          Space.pad,
+          Space.gap,
           Space.gap,
           Space.gap,
           Space.gap,
