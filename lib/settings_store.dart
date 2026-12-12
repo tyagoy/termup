@@ -113,6 +113,58 @@ class TerminalSettings {
   );
 }
 
+/// How the files drawer lays out its entries.
+enum FilesLayout { inline, stacked }
+
+/// Display preferences of the files drawer.
+@immutable
+class FilesSettings {
+  const FilesSettings({
+    this.showHidden = false,
+    this.layout = FilesLayout.inline,
+  });
+
+  /// Whether names starting with a dot are listed.
+  final bool showHidden;
+
+  /// `inline` keeps the icon beside the name; `stacked` puts the icon above it.
+  final FilesLayout layout;
+
+  FilesSettings copyWith({bool? showHidden, FilesLayout? layout}) {
+    return FilesSettings(
+      showHidden: showHidden ?? this.showHidden,
+      layout: layout ?? this.layout,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'showHidden': showHidden,
+    'layout': layout.name,
+  };
+
+  static FilesSettings fromJson(Object? raw) {
+    if (raw is! Map) return const FilesSettings();
+    final hidden = raw['showHidden'];
+    final layout = raw['layout'];
+    return FilesSettings(
+      showHidden: hidden is bool ? hidden : false,
+      layout: switch (layout) {
+        'stacked' => FilesLayout.stacked,
+        _ => FilesLayout.inline,
+      },
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FilesSettings &&
+      other.showHidden == showHidden &&
+      other.layout == layout;
+
+  @override
+  int get hashCode => Object.hash(showHidden, layout);
+}
+
 /// Interface palette selection, including an imported JSON theme.
 @immutable
 class InterfaceSettings {
@@ -184,23 +236,28 @@ class TermupSettings {
   const TermupSettings({
     this.terminal = const TerminalSettings(),
     this.interface = const InterfaceSettings(),
+    this.files = const FilesSettings(),
   });
 
   final TerminalSettings terminal;
   final InterfaceSettings interface;
+  final FilesSettings files;
 
   TermupSettings normalized() => TermupSettings(
     terminal: terminal.normalized(),
     interface: interface.normalized(),
+    files: files,
   );
 
   TermupSettings copyWith({
     TerminalSettings? terminal,
     InterfaceSettings? interface,
+    FilesSettings? files,
   }) {
     return TermupSettings(
       terminal: terminal ?? this.terminal,
       interface: interface ?? this.interface,
+      files: files ?? this.files,
     );
   }
 
@@ -208,6 +265,7 @@ class TermupSettings {
     'version': 1,
     'terminal': terminal.toJson(),
     'interface': interface.toJson(),
+    'files': files.toJson(),
   };
 
   static TermupSettings fromJson(Object? raw) {
@@ -215,6 +273,7 @@ class TermupSettings {
     return TermupSettings(
       terminal: TerminalSettings.fromJson(raw['terminal']),
       interface: InterfaceSettings.fromJson(raw['interface']),
+      files: FilesSettings.fromJson(raw['files']),
     ).normalized();
   }
 
@@ -222,10 +281,11 @@ class TermupSettings {
   bool operator ==(Object other) =>
       other is TermupSettings &&
       other.terminal == terminal &&
-      other.interface == interface;
+      other.interface == interface &&
+      other.files == files;
 
   @override
-  int get hashCode => Object.hash(terminal, interface);
+  int get hashCode => Object.hash(terminal, interface, files);
 }
 
 /// Loads and persists the app settings as JSON.

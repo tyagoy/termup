@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'package:termup/favorites_store.dart';
 import 'package:termup/files_drawer.dart';
+import 'package:termup/settings_store.dart';
 import 'package:termup/terminal_controller.dart';
 
 void main() {
@@ -30,6 +31,8 @@ void main() {
     final controller = TerminalController(initialDirectory: directory.path);
     addTearDown(controller.dispose);
 
+    FilesSettings? savedSettings;
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -40,6 +43,7 @@ void main() {
             onApplyPath: (_) {},
             onClose: () {},
             favoritesStore: store,
+            onFilesSettingsChanged: (settings) => savedSettings = settings,
           ),
         ),
       ),
@@ -67,14 +71,26 @@ void main() {
     expect(find.text('.hidden'), findsNothing);
 
     await tester.tap(find.byIcon(Icons.visibility_off_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Exibição'), findsOneWidget);
+
+    await tester.tap(find.text('Mostrar arquivos ocultos'));
     await tester.pump();
-    for (var attempt = 0; attempt < 30; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump();
-      if (find.text('.hidden').evaluate().isNotEmpty) break;
-    }
+    await tester.tap(find.text('SALVAR'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('.hidden'), findsOneWidget);
+    expect(savedSettings?.showHidden, isTrue);
+    expect(savedSettings?.layout, FilesLayout.inline);
+
+    await tester.tap(find.byIcon(Icons.visibility_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Grade de ícones'));
+    await tester.pump();
+    await tester.tap(find.text('SALVAR'));
+    await tester.pumpAndSettle();
+
+    expect(savedSettings?.layout, FilesLayout.stacked);
     expect(find.text('.hidden'), findsOneWidget);
 
     expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);

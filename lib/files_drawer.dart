@@ -11,6 +11,7 @@ import 'interface_theme.dart';
 import 'markdown_drawer.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'script_store.dart' show defaultHomeDirectory;
+import 'settings_store.dart' show FilesLayout, FilesSettings;
 import 'terminal_controller.dart';
 
 /// Right-side drawer that lists the folder of the active shell and lets the
@@ -24,6 +25,8 @@ class FilesDrawer extends StatefulWidget {
     required this.onApplyPath,
     required this.onClose,
     this.favoritesStore,
+    this.filesSettings = const FilesSettings(),
+    this.onFilesSettingsChanged,
   });
 
   final TerminalController controller;
@@ -32,6 +35,8 @@ class FilesDrawer extends StatefulWidget {
   final ValueChanged<String> onApplyPath;
   final VoidCallback onClose;
   final FavoritesStore? favoritesStore;
+  final FilesSettings filesSettings;
+  final ValueChanged<FilesSettings>? onFilesSettingsChanged;
 
   @override
   State<FilesDrawer> createState() => _FilesDrawerState();
@@ -42,7 +47,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   List<_FileEntry> _entries = const [];
   bool _loading = true;
   bool _remote = false;
-  bool _showHidden = false;
+  late FilesSettings _filesSettings = widget.filesSettings;
   String? _error;
   int _requestId = 0;
   final ScrollController _gridScroll = ScrollController();
@@ -62,6 +67,9 @@ class _FilesDrawerState extends State<FilesDrawer> {
   @override
   void didUpdateWidget(covariant FilesDrawer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.filesSettings != widget.filesSettings) {
+      _filesSettings = widget.filesSettings;
+    }
     final opened = !oldWidget.visible && widget.visible;
     final controllerChanged = oldWidget.controller != widget.controller;
     final pathChanged =
@@ -105,15 +113,10 @@ class _FilesDrawerState extends State<FilesDrawer> {
 
       if (!mounted || id != _requestId) return;
       final remoteChanged = remote != _remote;
-      final visibleEntries = _showHidden
-          ? entries
-          : entries
-                .where((entry) => !entry.name.startsWith('.'))
-                .toList(growable: false);
       setState(() {
         _remote = remote;
         _path = target;
-        _entries = visibleEntries;
+        _entries = entries;
         _loading = false;
       });
       if (remoteChanged || _volumes.isEmpty) {
@@ -506,9 +509,15 @@ class _FilesDrawerState extends State<FilesDrawer> {
     _load();
   }
 
-  void _toggleHidden() {
-    setState(() => _showHidden = !_showHidden);
-    unawaited(_load());
+  Future<void> _showDisplaySettingsDialog() async {
+    final settings = await showDialog<FilesSettings>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _DisplaySettingsDialog(initial: _filesSettings),
+    );
+    if (settings == null || !mounted) return;
+    setState(() => _filesSettings = settings);
+    widget.onFilesSettingsChanged?.call(settings);
   }
 
   Future<void> _showDetails(_FileEntry entry) async {
@@ -915,13 +924,11 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 ),
                 Container(width: 1, height: 24, color: context.appColors.line),
                 _FilesGroupedActionButton(
-                  icon: _showHidden
+                  icon: _filesSettings.showHidden
                       ? Icons.visibility_rounded
                       : Icons.visibility_off_rounded,
-                  tooltip: _showHidden
-                      ? 'Ocultar arquivos ocultos'
-                      : 'Mostrar arquivos ocultos',
-                  onTap: _toggleHidden,
+                  tooltip: 'Configurações de exibição',
+                  onTap: _showDisplaySettingsDialog,
                 ),
               ],
             ),
@@ -953,7 +960,8 @@ class _FilesDrawerState extends State<FilesDrawer> {
         ),
       );
     }
-    if (_entries.isEmpty) {
+    final entries = _visibleEntries;
+    if (entries.isEmpty) {
       return Center(
         child: Text(
           'Pasta Vazia',
@@ -962,10 +970,11 @@ class _FilesDrawerState extends State<FilesDrawer> {
       );
     }
 
+    final stacked = _filesSettings.layout == FilesLayout.stacked;
     return LayoutBuilder(
       builder: (context, constraints) {
-        const itemWidth = 252.0;
-        const itemHeight = 40.0;
+        final itemWidth = stacked ? 132.0 : 252.0;
+        final itemHeight = stacked ? 128.0 : 40.0;
         const gap = Space.gap;
         final usableWidth = math.max(0.0, constraints.maxWidth - gap * 2);
         final columns = math.max(
@@ -982,9 +991,9 @@ class _FilesDrawerState extends State<FilesDrawer> {
             mainAxisSpacing: gap,
             mainAxisExtent: itemHeight,
           ),
-          itemCount: _entries.length,
+          itemCount: entries.length,
           itemBuilder: (context, index) {
-            final entry = _entries[index];
+            final entry = entries[index];
             final markdown = !entry.isDirectory && _isMarkdown(entry.name);
             final code =
                 !entry.isDirectory &&
@@ -992,6 +1001,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 codeLanguageForFile(entry.name) != null;
             return _FileTile(
               entry: entry,
+              stacked: stacked,
               onTap: entry.isDirectory
                   ? () => _openFolder(entry.path)
                   : markdown
@@ -1008,6 +1018,13 @@ class _FilesDrawerState extends State<FilesDrawer> {
       },
     );
   }
+
+  List<_FileEntry> get _visibleEntries => _filesSettings.showHidden
+      ? _entries
+      : [
+          for (final entry in _entries)
+            if (!entry.name.startsWith('.')) entry,
+        ];
 
   @override
   void dispose() {
@@ -1765,12 +1782,199 @@ class _FavoriteDialogState extends State<_FavoriteDialog> {
   }
 }
 
+class _DisplaySettingsDialog extends StatefulWidget {
+  const _DisplaySettingsDialog({required this.initial});
+
+  final FilesSettings initial;
+
+  @override
+  State<_DisplaySettingsDialog> createState() => _DisplaySettingsDialogState();
+}
+
+class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
+  late bool _showHidden = widget.initial.showHidden;
+  late FilesLayout _layout = widget.initial.layout;
+
+  void _submit() {
+    Navigator.of(
+      context,
+    ).pop(FilesSettings(showHidden: _showHidden, layout: _layout));
+  }
+
+  Widget _hiddenToggle() {
+    return InkWell(
+      onTap: () => setState(() => _showHidden = !_showHidden),
+      borderRadius: BorderRadius.circular(Corner.radius),
+      hoverColor: context.appColors.hover,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Checkbox(
+                value: _showHidden,
+                onChanged: (value) =>
+                    setState(() => _showHidden = value ?? false),
+                activeColor: context.appColors.accent,
+                checkColor: context.appColors.bg,
+                side: BorderSide(color: context.appColors.line, width: 2),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: Space.gap),
+            Expanded(
+              child: Text(
+                'Mostrar arquivos ocultos',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _layoutOptions() {
+    return Container(
+      decoration: BoxDecoration(
+        color: context.appColors.panel,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: context.appColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          _CreateKindRow(
+            label: 'Grade padrão',
+            selected: _layout == FilesLayout.inline,
+            onTap: () => setState(() => _layout = FilesLayout.inline),
+          ),
+          Divider(height: 1, thickness: 1, color: context.appColors.line),
+          _CreateKindRow(
+            label: 'Grade de ícones',
+            selected: _layout == FilesLayout.stacked,
+            onTap: () => setState(() => _layout = FilesLayout.stacked),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: context.appColors.bg,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Exibição',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _DetailLabel('Arquivos'),
+                    const SizedBox(height: Space.gap),
+                    _hiddenToggle(),
+                    const SizedBox(height: Space.pad),
+                    const _DetailLabel('Visualização'),
+                    const SizedBox(height: Space.gap),
+                    _layoutOptions(),
+                    const SizedBox(height: Space.gap),
+                    Text(
+                      _layout == FilesLayout.stacked
+                          ? 'Ícones maiores, com o nome abaixo em até duas linhas.'
+                          : 'Ícone ao lado do nome, em uma única linha.',
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        height: 1.4,
+                        color: context.appColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Container(
+              color: context.appColors.panel,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _FilesDialogButton(label: 'SALVAR', onTap: _submit),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _FileTile extends StatelessWidget {
-  const _FileTile({required this.entry, required this.onTap, this.onDoubleTap});
+  const _FileTile({
+    required this.entry,
+    required this.onTap,
+    this.onDoubleTap,
+    this.stacked = false,
+  });
 
   final _FileEntry entry;
   final VoidCallback onTap;
   final VoidCallback? onDoubleTap;
+
+  /// When true the icon sits above the name, which is centered and clipped.
+  final bool stacked;
+
+  IconData get _icon =>
+      entry.isDirectory ? Icons.folder : Icons.insert_drive_file_outlined;
+
+  Color _iconColor(BuildContext context) =>
+      entry.isDirectory ? context.appColors.accent : context.appColors.muted;
+
+  Color _textColor(BuildContext context) =>
+      entry.isDirectory ? context.appColors.text : context.appColors.muted;
 
   @override
   Widget build(BuildContext context) {
@@ -1780,39 +1984,65 @@ class _FileTile extends StatelessWidget {
       mouseCursor: SystemMouseCursors.click,
       borderRadius: BorderRadius.circular(Corner.radius),
       hoverColor: context.appColors.hover,
-      child: SizedBox(
-        width: double.infinity,
-        height: IconSize.base + Space.gap * 2,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: Space.gap),
-          child: Row(
-            children: [
-              Icon(
-                entry.isDirectory
-                    ? Icons.folder
-                    : Icons.insert_drive_file_outlined,
-                size: IconSize.base,
-                color: entry.isDirectory
-                    ? context.appColors.accent
-                    : context.appColors.muted,
-              ),
-              const SizedBox(width: Space.gap),
-              Expanded(
-                child: Text(
-                  entry.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    fontFamily: Palette.mono,
-                    color: entry.isDirectory
-                        ? context.appColors.text
-                        : context.appColors.muted,
-                  ),
+      child: stacked ? _stacked(context) : _inline(context),
+    );
+  }
+
+  Widget _inline(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: IconSize.base + Space.gap * 2,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.gap),
+        child: Row(
+          children: [
+            Icon(_icon, size: IconSize.base, color: _iconColor(context)),
+            const SizedBox(width: Space.gap),
+            Expanded(
+              child: Text(
+                entry.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontFamily: Palette.mono,
+                  color: _textColor(context),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _stacked(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.gap),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(_icon, size: 48, color: _iconColor(context)),
+            const SizedBox(height: Space.gap),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 116, maxHeight: 40),
+              child: Text(
+                entry.name,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  height: 1.2,
+                  fontFamily: Palette.mono,
+                  color: _textColor(context),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

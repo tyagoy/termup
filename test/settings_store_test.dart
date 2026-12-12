@@ -59,6 +59,31 @@ void main() {
     expect(raw['version'], 1);
   });
 
+  test('persists files display settings', () async {
+    await store.load();
+    await store.save(
+      const TermupSettings(
+        files: FilesSettings(showHidden: true, layout: FilesLayout.stacked),
+      ),
+    );
+
+    final reloaded = SettingsStore(filePath: file.path);
+    await reloaded.load();
+
+    expect(reloaded.settings.files.showHidden, isTrue);
+    expect(reloaded.settings.files.layout, FilesLayout.stacked);
+  });
+
+  test('defaults files display settings when absent', () async {
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync('{"version": 1}');
+
+    await store.load();
+
+    expect(store.settings.files.showHidden, isFalse);
+    expect(store.settings.files.layout, FilesLayout.inline);
+  });
+
   test('persists imported fonts', () async {
     await store.load();
     await store.save(

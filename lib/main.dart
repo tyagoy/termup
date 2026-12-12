@@ -448,6 +448,10 @@ class _TerminalPageState extends State<TerminalPage> {
     unawaited(_saveOptions(updated));
   }
 
+  void _applyFilesSettings(FilesSettings settings) {
+    unawaited(_settingsStore.save(_settings.copyWith(files: settings)));
+  }
+
   Future<void> _saveOptions(TermupSettings updated) async {
     await _settingsStore.save(updated);
     if (!mounted) return;
@@ -689,6 +693,8 @@ class _TerminalPageState extends State<TerminalPage> {
                                     visible: _drawerOpen,
                                     onApplyPath: _applyPathToShell,
                                     onClose: _closeDrawer,
+                                    filesSettings: _settings.files,
+                                    onFilesSettingsChanged: _applyFilesSettings,
                                   ),
                                   _DrawerKind.git => GitDrawer(
                                     controller: controller,
