@@ -743,11 +743,11 @@ class _FilesDrawerState extends State<FilesDrawer> {
           for (var i = 0; i < crumbs.length; i++) ...[
             if (i > 0)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 16,
-                  color: context.appColors.muted,
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Container(
+                  width: 1,
+                  height: 14,
+                  color: context.appColors.line,
                 ),
               ),
             _Breadcrumb(
