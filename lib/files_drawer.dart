@@ -459,6 +459,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
           path: p.join(path, entry.name),
           name: entry.name,
           isDirectory: entry.isDirectory,
+          modified: entry.modified,
         ),
     ];
     entries.sort((a, b) {
@@ -473,12 +474,13 @@ class _FilesDrawerState extends State<FilesDrawer> {
     await for (final entity in Directory(path).list(followLinks: false)) {
       final name = p.basename(entity.path);
       if (name.isEmpty) continue;
-      final FileSystemEntityType type;
+      final FileStat stat;
       try {
-        type = (await entity.stat()).type;
+        stat = await entity.stat();
       } catch (_) {
         continue;
       }
+      final type = stat.type;
       if (type != FileSystemEntityType.directory &&
           type != FileSystemEntityType.file) {
         continue;
@@ -488,6 +490,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
           path: entity.path,
           name: name,
           isDirectory: type == FileSystemEntityType.directory,
+          modified: stat.modified,
         ),
       );
     }
@@ -968,6 +971,10 @@ class _FilesDrawerState extends State<FilesDrawer> {
       );
     }
 
+    if (_filesSettings.layout == FilesLayout.list) {
+      return _listBody(entries);
+    }
+
     final stacked = _filesSettings.layout == FilesLayout.stacked;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -992,29 +999,88 @@ class _FilesDrawerState extends State<FilesDrawer> {
           itemCount: entries.length,
           itemBuilder: (context, index) {
             final entry = entries[index];
-            final markdown = !entry.isDirectory && _isMarkdown(entry.name);
-            final code =
-                !entry.isDirectory &&
-                !markdown &&
-                codeLanguageForFile(entry.name) != null;
             return _FileTile(
               entry: entry,
               stacked: stacked,
-              onTap: entry.isDirectory
-                  ? () => _openFolder(entry.path)
-                  : markdown
-                  ? () => _openMarkdown(entry)
-                  : code
-                  ? () => _openCode(entry)
-                  : () => _showDetails(entry),
-              onDoubleTap: entry.isDirectory || markdown || code
-                  ? () => _showDetails(entry)
-                  : null,
+              onTap: _entryTap(entry),
+              onDoubleTap: _entryDoubleTap(entry),
             );
           },
         );
       },
     );
+  }
+
+  Widget _listBody(List<_FileEntry> entries) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _listHeader(),
+        Expanded(
+          child: ListView.builder(
+            controller: _gridScroll,
+            padding: EdgeInsets.zero,
+            itemCount: entries.length,
+            itemBuilder: (context, index) {
+              final entry = entries[index];
+              return _FileListRow(
+                entry: entry,
+                onTap: _entryTap(entry),
+                onDoubleTap: _entryDoubleTap(entry),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _listHeader() {
+    final style = TextStyle(
+      fontSize: Type.base,
+      fontWeight: FontWeight.w600,
+      color: context.appColors.muted,
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        Space.pad,
+        Space.gap,
+        Space.pad,
+        Space.gap,
+      ),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.appColors.line)),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: _filesListIconColumn),
+          const SizedBox(width: Space.gap),
+          Expanded(child: Text('Nome', style: style)),
+          SizedBox(
+            width: _filesListModifiedColumn,
+            child: Text('Modificado', textAlign: TextAlign.right, style: style),
+          ),
+        ],
+      ),
+    );
+  }
+
+  VoidCallback _entryTap(_FileEntry entry) {
+    if (entry.isDirectory) return () => _openFolder(entry.path);
+    if (_isMarkdown(entry.name)) return () => _openMarkdown(entry);
+    if (codeLanguageForFile(entry.name) != null) {
+      return () => _openCode(entry);
+    }
+    return () => _showDetails(entry);
+  }
+
+  VoidCallback? _entryDoubleTap(_FileEntry entry) {
+    if (entry.isDirectory ||
+        _isMarkdown(entry.name) ||
+        codeLanguageForFile(entry.name) != null) {
+      return () => _showDetails(entry);
+    }
+    return null;
   }
 
   List<_FileEntry> get _visibleEntries => _filesSettings.showHidden
@@ -1036,11 +1102,13 @@ class _FileEntry {
     required this.path,
     required this.name,
     required this.isDirectory,
+    this.modified,
   });
 
   final String path;
   final String name;
   final bool isDirectory;
+  final DateTime? modified;
 }
 
 class _Volume {
@@ -1859,6 +1927,12 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
             selected: _layout == FilesLayout.stacked,
             onTap: () => setState(() => _layout = FilesLayout.stacked),
           ),
+          Divider(height: 1, thickness: 1, color: context.appColors.line),
+          _CreateKindRow(
+            label: 'Lista',
+            selected: _layout == FilesLayout.list,
+            onTap: () => setState(() => _layout = FilesLayout.list),
+          ),
         ],
       ),
     );
@@ -1911,9 +1985,14 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
                     _layoutOptions(),
                     const SizedBox(height: Space.gap),
                     Text(
-                      _layout == FilesLayout.stacked
-                          ? 'Ícones maiores, com o nome abaixo em uma linha.'
-                          : 'Ícone ao lado do nome, em uma única linha.',
+                      switch (_layout) {
+                        FilesLayout.stacked =>
+                          'Ícones maiores, com o nome abaixo em uma linha.',
+                        FilesLayout.list =>
+                          'Tabela com ícone, nome e data de modificação.',
+                        FilesLayout.inline =>
+                          'Ícone ao lado do nome, em uma única linha.',
+                      },
                       style: TextStyle(
                         fontSize: Type.base,
                         height: 1.4,
@@ -1941,6 +2020,87 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
                     child: _FilesDialogButton(label: 'SALVAR', onTap: _submit),
                   ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+const double _filesListIconColumn = 24;
+const double _filesListModifiedColumn = 176;
+
+String _formatModified(DateTime? value) {
+  if (value == null) return '—';
+  final local = value.toLocal();
+  String two(int number) => number.toString().padLeft(2, '0');
+  return '${local.year}-${two(local.month)}-${two(local.day)} '
+      '${two(local.hour)}:${two(local.minute)}';
+}
+
+class _FileListRow extends StatelessWidget {
+  const _FileListRow({
+    required this.entry,
+    required this.onTap,
+    this.onDoubleTap,
+  });
+
+  final _FileEntry entry;
+  final VoidCallback onTap;
+  final VoidCallback? onDoubleTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final directory = entry.isDirectory;
+    return InkWell(
+      onTap: onTap,
+      onDoubleTap: onDoubleTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(horizontal: Space.pad, vertical: 4),
+        child: Row(
+          children: [
+            SizedBox(
+              width: _filesListIconColumn,
+              child: Icon(
+                directory ? Icons.folder : Icons.insert_drive_file_outlined,
+                size: IconSize.base,
+                color: directory
+                    ? context.appColors.accent
+                    : context.appColors.muted,
+              ),
+            ),
+            const SizedBox(width: Space.gap),
+            Expanded(
+              child: Text(
+                entry.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontFamily: Palette.mono,
+                  color: directory
+                      ? context.appColors.text
+                      : context.appColors.muted,
+                ),
+              ),
+            ),
+            SizedBox(
+              width: _filesListModifiedColumn,
+              child: Text(
+                _formatModified(entry.modified),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontFamily: Palette.mono,
+                  color: context.appColors.muted,
+                ),
               ),
             ),
           ],

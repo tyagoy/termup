@@ -97,6 +97,18 @@ void main() {
       findsWidgets,
     );
 
+    await tester.tap(find.byIcon(Icons.visibility_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lista'));
+    await tester.pump();
+    await tester.tap(find.text('SALVAR'));
+    await tester.pumpAndSettle();
+
+    expect(savedSettings?.layout, FilesLayout.list);
+    expect(find.text('Nome'), findsOneWidget);
+    expect(find.text('Modificado'), findsOneWidget);
+    expect(find.text('README.md'), findsOneWidget);
+
     expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.star_outline_rounded));

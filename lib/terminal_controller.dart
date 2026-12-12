@@ -306,9 +306,10 @@ class TerminalController extends ChangeNotifier {
         'cd -- "\$1" 2>/dev/null && '
         'for entry in * .[!.]* ..?*; do '
         '[ -e "\$entry" ] || continue; '
-        'if [ -d "\$entry" ]; then '
-        'printf "d:%s\\n" "\$entry"; '
-        'else printf "f:%s\\n" "\$entry"; fi; '
+        'kind=f; [ -d "\$entry" ] && kind=d; '
+        'ts=\$(stat -c "%Y" "./\$entry" 2>/dev/null) '
+        '|| ts=\$(stat -f "%m" "./\$entry" 2>/dev/null); '
+        'printf "%s:%s:%s\\n" "\$kind" "\${ts:-0}" "\$entry"; '
         'done';
     final command = "sh -c '$script' sh $quoted";
     final output = await runShellCommand(command, hideTrailingPrompt: true);
@@ -319,12 +320,24 @@ class TerminalController extends ChangeNotifier {
       if (line.endsWith('\r')) {
         line = line.substring(0, line.length - 1);
       }
-      if (line.length < 2) continue;
+      if (line.length < 4) continue;
       final isDirectory = line.startsWith('d:');
       if (!isDirectory && !line.startsWith('f:')) continue;
-      final name = line.substring(2);
+      final rest = line.substring(2);
+      final separator = rest.indexOf(':');
+      if (separator < 0) continue;
+      final stamp = int.tryParse(rest.substring(0, separator));
+      final name = rest.substring(separator + 1);
       if (name.isEmpty) continue;
-      entries.add(ShellDirectoryEntry(name: name, isDirectory: isDirectory));
+      entries.add(
+        ShellDirectoryEntry(
+          name: name,
+          isDirectory: isDirectory,
+          modified: stamp == null || stamp <= 0
+              ? null
+              : DateTime.fromMillisecondsSinceEpoch(stamp * 1000),
+        ),
+      );
     }
     entries.sort((a, b) {
       if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
@@ -793,10 +806,17 @@ class TerminalController extends ChangeNotifier {
 }
 
 class ShellDirectoryEntry {
-  const ShellDirectoryEntry({required this.name, required this.isDirectory});
+  const ShellDirectoryEntry({
+    required this.name,
+    required this.isDirectory,
+    this.modified,
+  });
 
   final String name;
   final bool isDirectory;
+
+  /// Last modification time, when the shell could report it.
+  final DateTime? modified;
 }
 
 class ShellFileInfo {
