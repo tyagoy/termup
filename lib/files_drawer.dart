@@ -746,12 +746,13 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 padding: const EdgeInsets.symmetric(horizontal: 3),
                 child: Container(
                   width: 1,
-                  height: 14,
-                  color: context.appColors.line,
+                  height: 18,
+                  color: context.appColors.muted.withValues(alpha: 0.5),
                 ),
               ),
             _Breadcrumb(
               label: crumbs[i].label,
+              icon: i == 0 ? Icons.storage_rounded : null,
               path: crumbs[i].path,
               current: i == crumbs.length - 1,
               onTap: () => _openFolder(crumbs[i].path),
@@ -956,12 +957,14 @@ class _Breadcrumb extends StatelessWidget {
     required this.path,
     required this.current,
     required this.onTap,
+    this.icon,
   });
 
   final String label;
   final String path;
   final bool current;
   final VoidCallback onTap;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -978,19 +981,28 @@ class _Breadcrumb extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(Space.gap),
             child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: Type.base,
-                  height: 1.5,
-                  fontFamily: Palette.mono,
-                  fontWeight: current ? FontWeight.w600 : FontWeight.w500,
-                  color: current
-                      ? context.appColors.text
-                      : context.appColors.muted,
-                ),
-              ),
+              child: icon == null
+                  ? Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        height: 1.5,
+                        fontFamily: Palette.mono,
+                        fontWeight: current ? FontWeight.w600 : FontWeight.w500,
+                        color: current
+                            ? context.appColors.text
+                            : context.appColors.muted,
+                      ),
+                    )
+                  : Icon(
+                      icon,
+                      size: 20,
+                      semanticLabel: label,
+                      color: current
+                          ? context.appColors.text
+                          : context.appColors.muted,
+                    ),
             ),
           ),
         ),
