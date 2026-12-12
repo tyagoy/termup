@@ -10,6 +10,12 @@ scripts e arquivos.
   `onResize` ligado ao pty (o terminal acompanha o tamanho da janela).
 - Catálogo persistido em JSON, com criação, edição e exclusão.
 
+## Download
+
+O build Linux mais recente fica em
+[Releases](https://github.com/tyagoy/termup/releases). Extraia o `.tar.gz` e
+execute `bundle/termup`.
+
 ## Ícone
 
 O ícone do app está em `assets/icon/termup.png` (raster principal) e
