@@ -657,7 +657,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(width: 260, child: _leftPane()),
-            Container(width: 1, color: context.appColors.line),
             Expanded(child: _rightPane()),
           ],
         ),
@@ -791,15 +790,17 @@ class _FilesDrawerState extends State<FilesDrawer> {
         children: [
           for (var i = 0; i < crumbs.length; i++) ...[
             if (i > 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Text(
-                  '>',
-                  style: TextStyle(
-                    fontSize: 16,
-                    height: 1,
-                    fontFamily: Palette.mono,
-                    color: context.appColors.muted,
+              ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Text(
+                    '›',
+                    style: TextStyle(
+                      fontSize: 16,
+                      height: 1,
+                      fontFamily: Palette.mono,
+                      color: context.appColors.muted,
+                    ),
                   ),
                 ),
               ),
