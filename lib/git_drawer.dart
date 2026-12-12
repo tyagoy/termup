@@ -9,10 +9,18 @@ import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'terminal_controller.dart';
 
 class GitDrawer extends StatefulWidget {
-  const GitDrawer({super.key, required this.controller, required this.visible});
+  const GitDrawer({
+    super.key,
+    required this.controller,
+    required this.visible,
+    this.path,
+  });
 
   final TerminalController controller;
   final bool visible;
+
+  /// Folder to inspect instead of the shell's current directory.
+  final String? path;
 
   @override
   State<GitDrawer> createState() => _GitDrawerState();
@@ -36,11 +44,13 @@ class _GitDrawerState extends State<GitDrawer> {
   int _nextChangeOrder = 0;
   bool _stagingAll = false;
 
+  String get _targetPath => widget.path ?? widget.controller.currentDirectory;
+
   @override
   void initState() {
     super.initState();
-    _path = widget.controller.currentDirectory;
-    _load();
+    _path = _targetPath;
+    if (widget.visible) _load();
   }
 
   @override
@@ -48,10 +58,9 @@ class _GitDrawerState extends State<GitDrawer> {
     super.didUpdateWidget(oldWidget);
     final opened = !oldWidget.visible && widget.visible;
     final controllerChanged = oldWidget.controller != widget.controller;
-    final pathChanged =
-        widget.visible && _path != widget.controller.currentDirectory;
+    final pathChanged = widget.visible && _path != _targetPath;
     if (opened || controllerChanged || pathChanged) {
-      _path = widget.controller.currentDirectory;
+      _path = _targetPath;
       _load();
     }
   }
@@ -124,13 +133,14 @@ class _GitDrawerState extends State<GitDrawer> {
       if (!mounted || id != _requestId) return;
       _remote = remote;
 
-      if (remote) {
-        await widget.controller.resolveCurrentDirectoryFromShell();
-        if (!mounted || id != _requestId) return;
+      if (widget.path == null) {
+        if (remote) {
+          await widget.controller.resolveCurrentDirectoryFromShell();
+          if (!mounted || id != _requestId) return;
+        }
+        final path = widget.controller.currentDirectory;
+        if (path.isNotEmpty) _path = path;
       }
-
-      final path = widget.controller.currentDirectory;
-      if (path.isNotEmpty) _path = path;
 
       final rootResult = await _git(['rev-parse', '--show-toplevel']);
       if (!mounted || id != _requestId) return;

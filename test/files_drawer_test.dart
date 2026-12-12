@@ -32,7 +32,7 @@ void main() {
     addTearDown(controller.dispose);
 
     FilesSettings? savedSettings;
-    var gitOpened = false;
+    String? gitPath;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -43,7 +43,7 @@ void main() {
             visible: true,
             onApplyPath: (_) {},
             onClose: () {},
-            onOpenGit: () => gitOpened = true,
+            onOpenGit: (path) => gitPath = path,
             favoritesStore: store,
             onFilesSettingsChanged: (settings) => savedSettings = settings,
           ),
@@ -74,7 +74,7 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.account_tree_rounded));
     await tester.pump();
-    expect(gitOpened, isTrue);
+    expect(gitPath, directory.path);
 
     await tester.tap(find.byIcon(Icons.visibility_rounded));
     await tester.pumpAndSettle();

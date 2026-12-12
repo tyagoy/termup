@@ -134,11 +134,14 @@ class _TerminalPageState extends State<TerminalPage> {
   final FocusNode _terminalFocus = FocusNode(debugLabel: 'terminal');
   final xterm.TerminalController _viewController = xterm.TerminalController();
   final FocusNode _drawerFocus = FocusNode(debugLabel: 'scripts-drawer');
+  final FocusNode _gitOverlayFocus = FocusNode(debugLabel: 'git-overlay');
   final ScriptStore _store = ScriptStore();
   final List<_TerminalTab> _tabs = [];
 
   int _activeTab = 0;
   bool _drawerOpen = false;
+  bool _gitOverlayOpen = false;
+  String _gitOverlayPath = '';
   _DrawerKind _drawerKind = _DrawerKind.scripts;
   String? _lastWindowTitle;
   String _searchPattern = '';
@@ -216,6 +219,7 @@ class _TerminalPageState extends State<TerminalPage> {
     }
     _terminalFocus.dispose();
     _drawerFocus.dispose();
+    _gitOverlayFocus.dispose();
     _clearSearchHighlights();
     _viewController.dispose();
     super.dispose();
@@ -277,7 +281,9 @@ class _TerminalPageState extends State<TerminalPage> {
   void _focusActiveSurface() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_drawerOpen) {
+      if (_gitOverlayOpen) {
+        _gitOverlayFocus.requestFocus();
+      } else if (_drawerOpen) {
         _drawerFocus.requestFocus();
       } else {
         _terminalFocus.requestFocus();
@@ -286,9 +292,39 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 
   void _closeDrawer() {
-    if (!_drawerOpen) return;
-    setState(() => _drawerOpen = false);
+    if (!_drawerOpen && !_gitOverlayOpen) return;
+    setState(() {
+      _drawerOpen = false;
+      _gitOverlayOpen = false;
+    });
     _terminalFocus.requestFocus();
+  }
+
+  void _openGitOverlay(String path) {
+    final firstMount = _gitOverlayPath.isEmpty;
+    setState(() {
+      _gitOverlayPath = path;
+      if (!firstMount) _gitOverlayOpen = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (firstMount) setState(() => _gitOverlayOpen = true);
+      if (_gitOverlayOpen) _gitOverlayFocus.requestFocus();
+    });
+  }
+
+  void _closeGitOverlay() {
+    if (!_gitOverlayOpen) return;
+    setState(() => _gitOverlayOpen = false);
+    _drawerFocus.requestFocus();
+  }
+
+  void _handleEscape() {
+    if (_gitOverlayOpen) {
+      _closeGitOverlay();
+    } else if (_drawerOpen) {
+      _closeDrawer();
+    }
   }
 
   void _toggleDrawer(_DrawerKind kind) {
@@ -297,6 +333,7 @@ class _TerminalPageState extends State<TerminalPage> {
       return;
     }
     setState(() {
+      _gitOverlayOpen = false;
       _drawerOpen = true;
       _drawerKind = kind;
     });
@@ -588,8 +625,8 @@ class _TerminalPageState extends State<TerminalPage> {
             meta: _isApple,
             shift: true,
           ): controller.restart,
-          if (_drawerOpen)
-            const SingleActivator(LogicalKeyboardKey.escape): _closeDrawer,
+          if (_drawerOpen || _gitOverlayOpen)
+            const SingleActivator(LogicalKeyboardKey.escape): _handleEscape,
         },
         child: Focus(
           autofocus: true,
@@ -606,6 +643,10 @@ class _TerminalPageState extends State<TerminalPage> {
                     final drawerWidth = _drawerKind == _DrawerKind.files
                         ? constraints.maxWidth
                         : math.min(720.0, constraints.maxWidth);
+                    final gitOverlayWidth = math.min(
+                      720.0,
+                      constraints.maxWidth,
+                    );
                     return Stack(
                       fit: StackFit.expand,
                       clipBehavior: Clip.hardEdge,
@@ -676,9 +717,9 @@ class _TerminalPageState extends State<TerminalPage> {
                           width: drawerWidth,
                           right: _drawerOpen ? 0 : -drawerWidth,
                           child: IgnorePointer(
-                            ignoring: !_drawerOpen,
+                            ignoring: !_drawerOpen || _gitOverlayOpen,
                             child: ExcludeFocus(
-                              excluding: !_drawerOpen,
+                              excluding: !_drawerOpen || _gitOverlayOpen,
                               child: Focus(
                                 focusNode: _drawerFocus,
                                 child: switch (_drawerKind) {
@@ -693,8 +734,7 @@ class _TerminalPageState extends State<TerminalPage> {
                                     visible: _drawerOpen,
                                     onApplyPath: _applyPathToShell,
                                     onClose: _closeDrawer,
-                                    onOpenGit: () =>
-                                        _toggleDrawer(_DrawerKind.git),
+                                    onOpenGit: _openGitOverlay,
                                     filesSettings: _settings.files,
                                     onFilesSettingsChanged: _applyFilesSettings,
                                   ),
@@ -714,6 +754,48 @@ class _TerminalPageState extends State<TerminalPage> {
                             ),
                           ),
                         ),
+                        if (_drawerKind == _DrawerKind.files &&
+                            _gitOverlayPath.isNotEmpty) ...[
+                          AnimatedOpacity(
+                            duration: const Duration(milliseconds: 180),
+                            opacity: _gitOverlayOpen ? 1 : 0,
+                            child: IgnorePointer(
+                              ignoring: !_gitOverlayOpen,
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _closeGitOverlay,
+                                  child: ColoredBox(
+                                    color: context.appColors.scrim,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          AnimatedPositioned(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            top: 0,
+                            bottom: 0,
+                            width: gitOverlayWidth,
+                            right: _gitOverlayOpen ? 0 : -gitOverlayWidth,
+                            child: IgnorePointer(
+                              ignoring: !_gitOverlayOpen,
+                              child: ExcludeFocus(
+                                excluding: !_gitOverlayOpen,
+                                child: Focus(
+                                  focusNode: _gitOverlayFocus,
+                                  child: GitDrawer(
+                                    controller: controller,
+                                    path: _gitOverlayPath,
+                                    visible: _gitOverlayOpen,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     );
                   },

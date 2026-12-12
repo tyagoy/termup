@@ -35,7 +35,7 @@ class FilesDrawer extends StatefulWidget {
   final bool visible;
   final ValueChanged<String> onApplyPath;
   final VoidCallback onClose;
-  final VoidCallback? onOpenGit;
+  final ValueChanged<String>? onOpenGit;
   final FavoritesStore? favoritesStore;
   final FilesSettings filesSettings;
   final ValueChanged<FilesSettings>? onFilesSettingsChanged;
@@ -931,7 +931,9 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 _FilesGroupedActionButton(
                   icon: Icons.account_tree_rounded,
                   tooltip: 'Abrir Gitools',
-                  onTap: widget.onOpenGit,
+                  onTap: widget.onOpenGit == null
+                      ? null
+                      : () => widget.onOpenGit!(_path),
                 ),
               ]),
             ],
