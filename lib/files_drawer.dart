@@ -861,7 +861,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 ),
                 Container(width: 1, height: 24, color: context.appColors.line),
                 _FilesGroupedActionButton(
-                  icon: Icons.terminal_rounded,
+                  icon: Icons.location_on_rounded,
                   tooltip: 'Aplicar no shell\n$_path',
                   onTap: () => widget.onApplyPath(_path),
                 ),
