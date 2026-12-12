@@ -976,13 +976,14 @@ class _Breadcrumb extends StatelessWidget {
           borderRadius: BorderRadius.circular(Corner.radius),
           hoverColor: context.appColors.hover,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gap),
+            padding: const EdgeInsets.all(Space.gap),
             child: Center(
               child: Text(
                 label,
                 maxLines: 1,
                 style: TextStyle(
                   fontSize: Type.base,
+                  height: 1.5,
                   fontFamily: Palette.mono,
                   fontWeight: current ? FontWeight.w600 : FontWeight.w500,
                   color: current
