@@ -443,14 +443,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
     _load();
   }
 
-  void _goUp() {
-    final parent = p.dirname(_path);
-    if (parent == _path) return;
-    _openFolder(parent);
-  }
-
-  bool get _canGoUp => p.dirname(_path) != _path;
-
   Future<void> _showDetails(_FileEntry entry) async {
     await showDialog<void>(
       context: context,
@@ -690,8 +682,8 @@ class _FilesDrawerState extends State<FilesDrawer> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _rightTitleBar(),
-        _actionBar(),
         Expanded(child: _body()),
+        _actionBar(),
       ],
     );
   }
@@ -742,13 +734,10 @@ class _FilesDrawerState extends State<FilesDrawer> {
         children: [
           for (var i = 0; i < crumbs.length; i++) ...[
             if (i > 0)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: Container(
-                  width: 1,
-                  height: 18,
-                  color: context.appColors.muted.withValues(alpha: 0.5),
-                ),
+              Container(
+                width: 1,
+                height: 18,
+                color: context.appColors.muted.withValues(alpha: 0.5),
               ),
             _Breadcrumb(
               label: crumbs[i].label,
@@ -806,7 +795,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
           Space.gap,
         ),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.appColors.line)),
+          border: Border(top: BorderSide(color: context.appColors.line)),
         ),
         child: Row(
           children: [
@@ -823,14 +812,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 icon: Icons.terminal_rounded,
                 tooltip: 'Aplicar no shell\n$_path',
                 onTap: () => widget.onApplyPath(_path),
-              ),
-            ),
-            const SizedBox(width: Space.gap),
-            Expanded(
-              child: _FilesActionButton(
-                icon: Icons.arrow_upward_rounded,
-                tooltip: 'Subir',
-                onTap: _canGoUp ? _goUp : null,
               ),
             ),
           ],
