@@ -836,7 +836,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
         padding: const EdgeInsets.fromLTRB(
           Space.pad,
           Space.gap,
-          Space.pad,
+          Space.gap,
           Space.gap,
         ),
         decoration: BoxDecoration(
