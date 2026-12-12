@@ -183,12 +183,13 @@ class _FilesDrawerState extends State<FilesDrawer> {
         final fstype = fields[2];
         final options = fields.length > 3 ? fields[3] : '';
         if (fstype == 'btrfs' &&
-            options.contains('subvol=') &&
+            (options.contains('subvol=') || options.contains('subvolid=')) &&
             mount != '/' &&
             mount != '/home') {
           continue;
         }
         if (!_isRealVolume(mount, fstype)) continue;
+        if (!remote && !FileSystemEntity.isDirectorySync(mount)) continue;
         byPath[mount] = _Volume(
           label: _volumeLabel(mount, activeHome),
           path: mount,
@@ -252,25 +253,36 @@ class _FilesDrawerState extends State<FilesDrawer> {
       'fuse.portal',
     };
     if (pseudo.contains(fstype)) return false;
-    if (mount == '/home' || mount == '/boot' || mount == '/boot/efi') {
+    if (const {'nfs', 'nfs4', 'cifs', 'smb3', 'fuse.sshfs'}.contains(fstype)) {
       return true;
     }
+    if (mount == '/home') return true;
     if (mount.startsWith('/media/') ||
         mount.startsWith('/run/media/') ||
         mount.startsWith('/mnt/')) {
       return true;
     }
-    if (mount.startsWith('/proc') ||
-        mount.startsWith('/sys') ||
-        mount.startsWith('/dev') ||
-        mount.startsWith('/run') ||
-        mount.startsWith('/snap') ||
-        mount.startsWith('/var/snap') ||
-        mount.startsWith('/var/lib/docker') ||
-        mount.startsWith('/var/lib/containers')) {
-      return false;
+
+    const systemPaths = [
+      '/boot',
+      '/etc',
+      '/usr',
+      '/var',
+      '/opt',
+      '/srv',
+      '/root',
+      '/tmp',
+      '/run',
+      '/snap',
+      '/proc',
+      '/sys',
+      '/dev',
+    ];
+    for (final prefix in systemPaths) {
+      if (mount == prefix || mount.startsWith('$prefix/')) return false;
     }
-    return mount.split('/').length <= 3;
+
+    return mount.split('/').where((segment) => segment.isNotEmpty).length == 1;
   }
 
   String _unescapeMount(String value) {
@@ -663,6 +675,14 @@ class _FilesDrawerState extends State<FilesDrawer> {
             padding: const EdgeInsets.all(Space.gap),
             children: [
               _sidebarSection(
+                title: 'Favoritos',
+                empty: 'Nenhum favorito',
+                rows: [
+                  for (final favorite in _favorites) _favoriteRow(favorite),
+                ],
+              ),
+              const SizedBox(height: Space.pad),
+              _sidebarSection(
                 title: 'Volumes',
                 empty: 'Nenhum volume',
                 rows: [
@@ -674,14 +694,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
                       selected: volume.path == _path,
                       onTap: () => _openFolder(volume.path),
                     ),
-                ],
-              ),
-              const SizedBox(height: Space.pad),
-              _sidebarSection(
-                title: 'Favoritos',
-                empty: 'Nenhum favorito',
-                rows: [
-                  for (final favorite in _favorites) _favoriteRow(favorite),
                 ],
               ),
             ],
