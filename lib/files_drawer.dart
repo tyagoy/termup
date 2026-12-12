@@ -924,9 +924,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 ),
                 Container(width: 1, height: 24, color: context.appColors.line),
                 _FilesGroupedActionButton(
-                  icon: _filesSettings.showHidden
-                      ? Icons.visibility_rounded
-                      : Icons.visibility_off_rounded,
+                  icon: Icons.visibility_rounded,
                   tooltip: 'Configurações de exibição',
                   onTap: _showDisplaySettingsDialog,
                 ),
@@ -1914,7 +1912,7 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
                     const SizedBox(height: Space.gap),
                     Text(
                       _layout == FilesLayout.stacked
-                          ? 'Ícones maiores, com o nome abaixo em até duas linhas.'
+                          ? 'Ícones maiores, com o nome abaixo em uma linha.'
                           : 'Ícone ao lado do nome, em uma única linha.',
                       style: TextStyle(
                         fontSize: Type.base,
@@ -2031,7 +2029,7 @@ class _FileTile extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 116, maxHeight: 40),
               child: Text(
                 entry.name,
-                maxLines: 2,
+                maxLines: 1,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

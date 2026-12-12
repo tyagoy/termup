@@ -70,7 +70,7 @@ void main() {
     expect(find.text(name), findsOneWidget);
     expect(find.text('.hidden'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.visibility_off_rounded));
+    await tester.tap(find.byIcon(Icons.visibility_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Exibição'), findsOneWidget);
 
