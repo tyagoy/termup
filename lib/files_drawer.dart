@@ -653,11 +653,19 @@ class _FilesDrawerState extends State<FilesDrawer> {
         decoration: BoxDecoration(
           border: Border(left: BorderSide(color: context.appColors.line)),
         ),
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(width: 260, child: _leftPane()),
-            Expanded(child: _rightPane()),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: 260, child: _leftPane()),
+                  Expanded(child: _rightPane()),
+                ],
+              ),
+            ),
+            _actionBar(),
           ],
         ),
       ),
@@ -739,7 +747,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
       children: [
         _rightTitleBar(),
         Expanded(child: _body()),
-        _actionBar(),
       ],
     );
   }
