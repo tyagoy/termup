@@ -761,7 +761,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
         child: Row(
           children: [
             Expanded(child: _breadcrumbs()),
-            const SizedBox(width: Space.gap),
             _FilesIconButton(
               icon: Icons.close_rounded,
               tooltip: 'Fechar',
@@ -776,62 +775,37 @@ class _FilesDrawerState extends State<FilesDrawer> {
   Widget _breadcrumbs() {
     final crumbs = _breadcrumbSegments();
     if (crumbs.isEmpty) {
-      return _breadcrumbGroup(
-        SizedBox(
-          height: 40,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.gap),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '—',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  fontFamily: Palette.mono,
-                  color: context.appColors.text,
-                ),
-              ),
-            ),
-          ),
+      return Text(
+        '—',
+        style: TextStyle(
+          fontSize: Type.base,
+          fontFamily: Palette.mono,
+          color: context.appColors.text,
         ),
       );
     }
 
-    return _breadcrumbGroup(
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (var i = 0; i < crumbs.length; i++) ...[
-              if (i > 0)
-                Container(
-                  width: 1,
-                  height: 18,
-                  color: context.appColors.muted.withValues(alpha: 0.5),
-                ),
-              _Breadcrumb(
-                label: crumbs[i].label,
-                icon: i == 0 ? Icons.storage_rounded : null,
-                path: crumbs[i].path,
-                current: i == crumbs.length - 1,
-                onTap: () => _openFolder(crumbs[i].path),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < crumbs.length; i++) ...[
+            if (i > 0)
+              Container(
+                width: 1,
+                height: 18,
+                color: context.appColors.muted.withValues(alpha: 0.5),
               ),
-            ],
+            _Breadcrumb(
+              label: crumbs[i].label,
+              icon: i == 0 ? Icons.storage_rounded : null,
+              path: crumbs[i].path,
+              current: i == crumbs.length - 1,
+              onTap: () => _openFolder(crumbs[i].path),
+            ),
           ],
-        ),
+        ],
       ),
-    );
-  }
-
-  Widget _breadcrumbGroup(Widget child) {
-    return Material(
-      color: context.appColors.surface,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
-      child: child,
     );
   }
 
