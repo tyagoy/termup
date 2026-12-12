@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:path/path.dart' as p;
 
+import 'file_content.dart';
 import 'interface_theme.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'terminal_controller.dart';
@@ -43,9 +43,11 @@ class _MarkdownDrawerState extends State<MarkdownDrawer> {
 
   Future<void> _load() async {
     try {
-      final content = widget.remote
-          ? await _readRemote(widget.path)
-          : await _readLocal(widget.path);
+      final content = await readTextFile(
+        controller: widget.controller,
+        path: widget.path,
+        remote: widget.remote,
+      );
       if (!mounted) return;
       setState(() {
         _content = content;
@@ -59,23 +61,6 @@ class _MarkdownDrawerState extends State<MarkdownDrawer> {
         _loading = false;
       });
     }
-  }
-
-  Future<String> _readLocal(String path) async {
-    final bytes = await File(path).readAsBytes();
-    return utf8.decode(bytes, allowMalformed: true);
-  }
-
-  Future<String> _readRemote(String path) async {
-    final output = await widget.controller.runShellCommand(
-      'base64 < ${_quoteShellPath(path)}',
-      hideTrailingPrompt: true,
-      timeout: const Duration(seconds: 20),
-    );
-    if (output == null) throw StateError('read failed');
-    final encoded = output.replaceAll(RegExp(r'\s'), '');
-    final bytes = encoded.isEmpty ? <int>[] : base64Decode(encoded);
-    return utf8.decode(bytes, allowMalformed: true);
   }
 
   Future<void> _openLink(String href) async {
@@ -409,5 +394,3 @@ class _MarkdownIconButton extends StatelessWidget {
     );
   }
 }
-
-String _quoteShellPath(String value) => "'${value.replaceAll("'", "'\\''")}'";

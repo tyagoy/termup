@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'code_viewer_drawer.dart';
 import 'interface_theme.dart';
 import 'markdown_drawer.dart';
 import 'terminal_controller.dart';
@@ -203,6 +204,35 @@ class _FilesDrawerState extends State<FilesDrawer> {
       barrierColor: context.appColors.scrim,
       transitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (_, _, _) => MarkdownDrawer(
+        controller: widget.controller,
+        title: entry.name,
+        path: entry.path,
+        remote: _remote,
+      ),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+  }
+
+  Future<void> _openCode(_FileEntry entry) async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Código',
+      barrierColor: context.appColors.scrim,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => CodeViewerDrawer(
         controller: widget.controller,
         title: entry.name,
         path: entry.path,
@@ -452,14 +482,20 @@ class _FilesDrawerState extends State<FilesDrawer> {
           itemBuilder: (context, index) {
             final entry = _entries[index];
             final markdown = !entry.isDirectory && _isMarkdown(entry.name);
+            final code =
+                !entry.isDirectory &&
+                !markdown &&
+                codeLanguageForFile(entry.name) != null;
             return _FileTile(
               entry: entry,
               onTap: entry.isDirectory
                   ? () => _openFolder(entry.path)
                   : markdown
                   ? () => _openMarkdown(entry)
+                  : code
+                  ? () => _openCode(entry)
                   : () => _showDetails(entry),
-              onDoubleTap: entry.isDirectory || markdown
+              onDoubleTap: entry.isDirectory || markdown || code
                   ? () => _showDetails(entry)
                   : null,
             );
