@@ -968,21 +968,28 @@ class _Breadcrumb extends StatelessWidget {
     return Tooltip(
       message: path,
       waitDuration: const Duration(milliseconds: 500),
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: SystemMouseCursors.click,
-        borderRadius: BorderRadius.circular(4),
-        hoverColor: context.appColors.hover,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Text(
-            label,
-            maxLines: 1,
-            style: TextStyle(
-              fontSize: Type.base,
-              fontFamily: Palette.mono,
-              fontWeight: current ? FontWeight.w600 : FontWeight.w500,
-              color: current ? context.appColors.text : context.appColors.muted,
+      child: SizedBox(
+        height: 40,
+        child: InkWell(
+          onTap: onTap,
+          mouseCursor: SystemMouseCursors.click,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          hoverColor: context.appColors.hover,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.gap),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontFamily: Palette.mono,
+                  fontWeight: current ? FontWeight.w600 : FontWeight.w500,
+                  color: current
+                      ? context.appColors.text
+                      : context.appColors.muted,
+                ),
+              ),
             ),
           ),
         ),
