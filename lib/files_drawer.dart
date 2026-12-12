@@ -323,6 +323,51 @@ class _FilesDrawerState extends State<FilesDrawer> {
     );
   }
 
+  bool get _isCurrentFavorite =>
+      _favorites.any((favorite) => _favoritePath(favorite) == _path);
+
+  String _defaultFavoriteName() {
+    final base = p.basename(_path);
+    return base.isEmpty ? _path : base;
+  }
+
+  Future<void> _showFavoritesDialog() async {
+    FavoriteEntry? existing;
+    for (final favorite in _favorites) {
+      if (_favoritePath(favorite) == _path) {
+        existing = favorite;
+        break;
+      }
+    }
+
+    final request = await showDialog<_FavoriteRequest>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _FavoriteDialog(
+        currentPath: _path,
+        initialName: existing?.name ?? _defaultFavoriteName(),
+        initialPath: _path,
+        initialEnabled: existing != null,
+        remote: _remote,
+      ),
+    );
+    if (request == null || !mounted) return;
+
+    final updated = [
+      for (final favorite in _favorites)
+        if (_favoritePath(favorite) != _path &&
+            (!request.enabled || _favoritePath(favorite) != request.path))
+          favorite,
+    ];
+    if (request.enabled) {
+      updated.add(FavoriteEntry(name: request.name, path: request.path));
+    }
+
+    await _favoritesStore.save(updated);
+    if (!mounted) return;
+    setState(() => _favorites = updated);
+  }
+
   Widget _sidebarSection({
     required String title,
     required String empty,
@@ -813,6 +858,15 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 icon: Icons.terminal_rounded,
                 tooltip: 'Aplicar no shell\n$_path',
                 onTap: () => widget.onApplyPath(_path),
+              ),
+              _FilesActionButton(
+                icon: _isCurrentFavorite
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                tooltip: _isCurrentFavorite
+                    ? 'Editar favorito'
+                    : 'Adicionar aos favoritos',
+                onTap: _showFavoritesDialog,
               ),
             ],
           ),
@@ -1394,6 +1448,266 @@ class _CreateRadioDot extends StatelessWidget {
 }
 
 String _quoteShellPath(String value) => "'${value.replaceAll("'", "'\\''")}'";
+
+class _FavoriteRequest {
+  const _FavoriteRequest({
+    required this.name,
+    required this.path,
+    required this.enabled,
+  });
+
+  final String name;
+  final String path;
+  final bool enabled;
+}
+
+class _FavoriteDialog extends StatefulWidget {
+  const _FavoriteDialog({
+    required this.currentPath,
+    required this.initialName,
+    required this.initialPath,
+    required this.initialEnabled,
+    required this.remote,
+  });
+
+  final String currentPath;
+  final String initialName;
+  final String initialPath;
+  final bool initialEnabled;
+  final bool remote;
+
+  @override
+  State<_FavoriteDialog> createState() => _FavoriteDialogState();
+}
+
+class _FavoriteDialogState extends State<_FavoriteDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.initialName,
+  );
+  late final TextEditingController _path = TextEditingController(
+    text: widget.initialPath,
+  );
+  late bool _enabled = widget.initialEnabled;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _path.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Informe um nome.');
+      return;
+    }
+    final path = _path.text.trim();
+    if (path.isEmpty) {
+      setState(() => _error = 'Informe o caminho.');
+      return;
+    }
+    final absolute = widget.remote ? path.startsWith('/') : p.isAbsolute(path);
+    if (!absolute) {
+      setState(() => _error = 'Use um caminho absoluto.');
+      return;
+    }
+
+    Navigator.of(
+      context,
+    ).pop(_FavoriteRequest(name: name, path: path, enabled: _enabled));
+  }
+
+  InputDecoration _input(String hint) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: BorderSide(color: context.appColors.line),
+    );
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: context.appColors.panel,
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: Type.base,
+        fontFamily: Palette.mono,
+        color: context.appColors.muted.withValues(alpha: 0.45),
+      ),
+      contentPadding: const EdgeInsets.all(Space.pad),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: context.appColors.accent),
+      ),
+    );
+  }
+
+  Widget _toggle() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _enabled = !_enabled),
+          borderRadius: BorderRadius.circular(Corner.radius),
+          hoverColor: context.appColors.hover,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: Checkbox(
+                    value: _enabled,
+                    onChanged: (value) =>
+                        setState(() => _enabled = value ?? false),
+                    activeColor: context.appColors.accent,
+                    checkColor: context.appColors.bg,
+                    side: BorderSide(color: context.appColors.line, width: 2),
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                const SizedBox(width: Space.gap),
+                Expanded(
+                  child: Text(
+                    'Pasta atual como favorita',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 32, top: 4),
+          child: Text(
+            _enabled
+                ? 'A pasta atual será adicionada ou atualizada.'
+                : 'A pasta atual será removida dos favoritos.',
+            style: TextStyle(
+              fontSize: Type.base,
+              height: 1.4,
+              color: context.appColors.muted,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 640),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: context.appColors.bg,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Favorito',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _DetailLabel('Nome'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _name,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => FocusScope.of(context).nextFocus(),
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontFamily: Palette.mono,
+                        color: context.appColors.text,
+                      ),
+                      decoration: _input('Home'),
+                    ),
+                    const SizedBox(height: Space.pad),
+                    const _DetailLabel('Caminho'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _path,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(),
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontFamily: Palette.mono,
+                        color: context.appColors.text,
+                      ),
+                      decoration: _input(widget.currentPath),
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _toggle(),
+                    if (_error != null) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          height: 1.4,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Container(
+              color: context.appColors.panel,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _FilesDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _FilesDialogButton(label: 'SALVAR', onTap: _submit),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _FileTile extends StatelessWidget {
   const _FileTile({required this.entry, required this.onTap, this.onDoubleTap});

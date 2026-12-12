@@ -21,7 +21,9 @@ void main() {
       filePath: p.join(directory.path, 'favorites.json'),
     );
     await tester.runAsync(
-      () => store.save([FavoriteEntry(name: 'Home', path: directory.path)]),
+      () => store.save([
+        FavoriteEntry(name: 'Home', path: p.join(directory.path, 'src')),
+      ]),
     );
 
     final controller = TerminalController(initialDirectory: directory.path);
@@ -59,6 +61,27 @@ void main() {
     expect(find.text('README.md'), findsOneWidget);
     expect(find.text('src'), findsOneWidget);
     expect(find.text('Home'), findsAtLeastNWidgets(1));
-    expect(find.text(p.basename(directory.path)), findsOneWidget);
+    final name = p.basename(directory.path);
+    expect(find.text(name), findsOneWidget);
+    expect(find.byIcon(Icons.star_outline_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.star_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Favorito'), findsOneWidget);
+
+    await tester.tap(find.text('Pasta atual como favorita'));
+    await tester.pump();
+    await tester.tap(find.text('SALVAR'));
+    await tester.pump();
+
+    for (var attempt = 0; attempt < 30; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      if (find.text(name).evaluate().length >= 2) break;
+    }
+
+    expect(find.text(name), findsAtLeastNWidgets(2));
   });
 }
