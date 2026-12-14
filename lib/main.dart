@@ -15,6 +15,7 @@ import 'docker_drawer.dart';
 import 'font_store.dart';
 import 'interface_theme.dart';
 import 'files_drawer.dart';
+import 'native_locale.dart';
 import 'git_drawer.dart';
 import 'script_drawer.dart';
 import 'search_dialog.dart';
@@ -27,6 +28,7 @@ import 'workspace_store.dart';
 
 Future<void> main(List<String> arguments) async {
   WidgetsFlutterBinding.ensureInitialized();
+  ensureMpvLocale();
   await windowManager.ensureInitialized();
   final settingsStore = SettingsStore();
   await settingsStore.load();

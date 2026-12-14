@@ -284,6 +284,12 @@ build. Cada item tem um identificador `TD-xx`.
   `Player(libraryPath: p.join(dirname(Platform.resolvedExecutable), 'lib',
   'libmpv.so.2'))` quando o arquivo empacotado existe; nos demais casos usa o
   resolvedor padrão do `mpv_kit`.
+- **Locale:** libmpv exige `LC_NUMERIC == "C"`; caso contrário `mpv_create`
+  retorna `NULL`. GTK/Flutter aplicam o locale do sistema (ex.: `pt_BR.UTF-8`,
+  vírgula decimal), então `lib/native_locale.dart` (`ensureMpvLocale()`) chama
+  `setlocale(LC_NUMERIC, "C")` via FFI no início de `main()` e antes de criar o
+  `Player` no `VideoDrawer`. Sem isso, qualquer sistema com locale não-C falha
+  com “Não foi possível iniciar o reprodutor de vídeo”.
 - `VideoDrawer` (`lib/video_drawer.dart`) é uma rota **full width** aberta por
   `showGeneralDialog` com slide da direita (mesmo padrão dos visualizadores).
   Ciclo de vida: `Player()` → `MpvVideoController.create(player)` →

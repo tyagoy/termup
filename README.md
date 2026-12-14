@@ -110,6 +110,7 @@ lib/
   code_viewer_drawer.dart # visualizador de código com syntax highlighting
   image_drawer.dart       # visualizador de imagens com carregamento preguiçoso
   video_drawer.dart       # visualizador de vídeo full width (mpv_kit/libmpv)
+  native_locale.dart      # força LC_NUMERIC=C (requisito do libmpv)
   git_drawer.dart         # GitGUI (branches, stage, commit, push/pull)
   docker_drawer.dart      # Docker Compose (serviços, execução e edição)
   search_dialog.dart      # modal de pesquisa com expressão regular

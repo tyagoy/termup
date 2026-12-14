@@ -58,6 +58,7 @@ Atualizado em: 2026-12-14.
 | `lib/code_viewer_drawer.dart` | Visualizador de código (`re_editor` + `re_highlight`). |
 | `lib/image_drawer.dart` | Visualizador de imagens com lista vertical e carregamento preguiçoso. |
 | `lib/video_drawer.dart` | Visualizador de vídeo full width com `mpv_kit_video` (libmpv). |
+| `lib/native_locale.dart` | Força `LC_NUMERIC=C` via FFI (requisito de criação do libmpv). |
 | `lib/git_drawer.dart` | GitGUI: branches, stage, commit, push/pull, detalhes da branch. |
 | `lib/docker_drawer.dart` | Docker Compose: descoberta do arquivo, serviços, estados, execução e edição via YAML. |
 | `lib/script_drawer.dart` / `lib/script_store.dart` | Automações (catálogo, formulário, execução) e tokens visuais (`Space`, `Type`, `Corner`, `IconSize`, `Palette`). |

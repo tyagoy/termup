@@ -14,6 +14,7 @@ dependencies:
   xterm3: ^6.6.0
   # Real pty (bash / zsh / powershell) with resize support.
   flutter_pty: ^0.4.2
+  ffi: ^2.2.0
   path: ^1.9.1
   window_manager: ^0.5.2
   file_selector: ^1.1.0

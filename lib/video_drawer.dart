@@ -8,6 +8,7 @@ import 'package:mpv_kit_video/mpv_kit_video.dart';
 import 'package:path/path.dart' as p;
 
 import 'interface_theme.dart';
+import 'native_locale.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 
 const List<String> videoExtensions = [
@@ -70,6 +71,7 @@ class _VideoDrawerState extends State<VideoDrawer> {
   }
 
   Future<void> _initialize() async {
+    ensureMpvLocale();
     final player = Player(libraryPath: _bundledLibmpvPath());
     _player = player;
     _errorSub = player.errors.listen((error) {
