@@ -8,7 +8,7 @@ import 'package:termup/docker_drawer.dart';
 import 'package:termup/terminal_controller.dart';
 
 void main() {
-  testWidgets('lists compose services and edits a service in a dialog', (
+  testWidgets('lists compose services and edits a service in a drawer', (
     tester,
   ) async {
     final directory = Directory.systemTemp.createTempSync('termup_docker_');

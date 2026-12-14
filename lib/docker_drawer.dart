@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
@@ -459,13 +460,29 @@ class _DockerDrawerState extends State<DockerDrawer> {
     final compose = _composePath;
     if (compose == null || _busy) return;
     final data = _serviceData(service.name);
-    final updates = await showDialog<Map<String, Object?>>(
+    final updates = await showGeneralDialog<Map<String, Object?>>(
       context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Editar serviço',
       barrierColor: context.appColors.scrim,
-      builder: (_) => _ServiceEditDialog(
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => _ServiceEditDrawer(
         name: service.name,
         data: data ?? const <String, Object?>{},
       ),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
     );
     if (updates == null || updates.isEmpty || !mounted) return;
 
@@ -1050,17 +1067,17 @@ bool _mapEquals(Map<String, String> a, Map<String, String> b) {
   return true;
 }
 
-class _ServiceEditDialog extends StatefulWidget {
-  const _ServiceEditDialog({required this.name, required this.data});
+class _ServiceEditDrawer extends StatefulWidget {
+  const _ServiceEditDrawer({required this.name, required this.data});
 
   final String name;
   final Map data;
 
   @override
-  State<_ServiceEditDialog> createState() => _ServiceEditDialogState();
+  State<_ServiceEditDrawer> createState() => _ServiceEditDrawerState();
 }
 
-class _ServiceEditDialogState extends State<_ServiceEditDialog> {
+class _ServiceEditDrawerState extends State<_ServiceEditDrawer> {
   late final TextEditingController _image;
   late final TextEditingController _containerName;
   late final TextEditingController _command;
@@ -1214,123 +1231,173 @@ class _ServiceEditDialogState extends State<_ServiceEditDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 16,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
+    return Align(
+      alignment: Alignment.centerRight,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 720),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              color: context.appColors.bg,
-              padding: const EdgeInsets.all(Space.pad),
-              child: Text(
-                'Editar serviço: ${widget.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w600,
-                  color: context.appColors.text,
-                ),
+        constraints: const BoxConstraints(maxWidth: 620),
+        child: SizedBox(
+          width: double.infinity,
+          height: double.infinity,
+          child: Material(
+            color: context.appColors.surface,
+            elevation: 24,
+            shadowColor: Colors.black,
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: context.appColors.line)),
               ),
-            ),
-            Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(Space.pad),
+              child: Focus(
+                autofocus: true,
+                onKeyEvent: (node, event) {
+                  if (event is KeyDownEvent &&
+                      event.logicalKey == LogicalKeyboardKey.escape) {
+                    Navigator.of(context).pop();
+                    return KeyEventResult.handled;
+                  }
+                  return KeyEventResult.ignored;
+                },
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _field(
-                      label: 'Imagem',
-                      controller: _image,
-                      hint: 'nginx:alpine',
-                    ),
-                    const SizedBox(height: Space.pad),
-                    _field(
-                      label: 'Nome do container',
-                      controller: _containerName,
-                      hint: 'meu-container',
-                    ),
-                    const SizedBox(height: Space.pad),
-                    _field(
-                      label: 'Comando',
-                      controller: _command,
-                      hint: 'npm start',
-                    ),
-                    const SizedBox(height: Space.pad),
-                    _field(
-                      label: 'Reinício',
-                      controller: _restart,
-                      hint: 'unless-stopped',
-                    ),
-                    const SizedBox(height: Space.pad),
-                    _field(
-                      label: 'Portas',
-                      controller: _ports,
-                      hint: '8080:80',
-                      lines: 3,
-                    ),
-                    const SizedBox(height: Space.pad),
-                    _field(
-                      label: 'Ambiente',
-                      controller: _environment,
-                      hint: 'KEY=VALOR',
-                      lines: 4,
-                    ),
-                    const SizedBox(height: Space.pad),
-                    _field(
-                      label: 'Volumes',
-                      controller: _volumes,
-                      hint: './dados:/data',
-                      lines: 3,
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: Space.pad),
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          fontSize: Type.base,
-                          height: 1.4,
-                          color: context.appColors.danger,
+                    Material(
+                      color: context.appColors.bg,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(
+                          Space.pad,
+                          Space.gap,
+                          Space.gap,
+                          Space.gap,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: context.appColors.line),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.edit_outlined,
+                              size: IconSize.base,
+                              color: context.appColors.muted,
+                            ),
+                            const SizedBox(width: Space.gap),
+                            Expanded(
+                              child: Text(
+                                'Editar serviço: ${widget.name}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: Type.base,
+                                  fontWeight: FontWeight.w600,
+                                  color: context.appColors.text,
+                                ),
+                              ),
+                            ),
+                            _DockerIconButton(
+                              icon: Icons.close_rounded,
+                              tooltip: 'Fechar',
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(Space.pad),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _field(
+                              label: 'Imagem',
+                              controller: _image,
+                              hint: 'nginx:alpine',
+                            ),
+                            const SizedBox(height: Space.pad),
+                            _field(
+                              label: 'Nome do container',
+                              controller: _containerName,
+                              hint: 'meu-container',
+                            ),
+                            const SizedBox(height: Space.pad),
+                            _field(
+                              label: 'Comando',
+                              controller: _command,
+                              hint: 'npm start',
+                            ),
+                            const SizedBox(height: Space.pad),
+                            _field(
+                              label: 'Reinício',
+                              controller: _restart,
+                              hint: 'unless-stopped',
+                            ),
+                            const SizedBox(height: Space.pad),
+                            _field(
+                              label: 'Portas',
+                              controller: _ports,
+                              hint: '8080:80',
+                              lines: 3,
+                            ),
+                            const SizedBox(height: Space.pad),
+                            _field(
+                              label: 'Ambiente',
+                              controller: _environment,
+                              hint: 'KEY=VALOR',
+                              lines: 4,
+                            ),
+                            const SizedBox(height: Space.pad),
+                            _field(
+                              label: 'Volumes',
+                              controller: _volumes,
+                              hint: './dados:/data',
+                              lines: 3,
+                            ),
+                            if (_error != null) ...[
+                              const SizedBox(height: Space.pad),
+                              Text(
+                                _error!,
+                                style: TextStyle(
+                                  fontSize: Type.base,
+                                  height: 1.4,
+                                  color: context.appColors.danger,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.all(Space.pad),
+                      decoration: BoxDecoration(
+                        color: context.appColors.panel,
+                        border: Border(
+                          top: BorderSide(color: context.appColors.line),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _DockerTextButton(
+                              label: 'CANCELAR',
+                              onTap: () => Navigator.of(context).pop(),
+                            ),
+                          ),
+                          const SizedBox(width: Space.gap),
+                          Expanded(
+                            child: _DockerTextButton(
+                              label: 'SALVAR',
+                              onTap: _submit,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Container(
-              color: context.appColors.panel,
-              padding: const EdgeInsets.all(Space.pad),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _DockerTextButton(
-                      label: 'CANCELAR',
-                      onTap: () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                  const SizedBox(width: Space.gap),
-                  Expanded(
-                    child: _DockerTextButton(label: 'SALVAR', onTap: _submit),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
