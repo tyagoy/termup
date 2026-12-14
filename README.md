@@ -243,6 +243,8 @@ duas visualizações desse estado.
 - Clicar na **aba ativa** alterna exclusivamente entre **Terminal** e
   **Explorador**; clicar em outra aba seleciona aquela aba. Cada aba guarda o
   seu modo.
+- A mini aba **+** no fim da barra cria uma nova aba, iniciada no diretório do
+  workspace atual.
 - Navegar pelo explorador atualiza o diretório do workspace e envia `cd` ao
   shell da aba; `cd` feito no terminal também atualiza o explorador.
 - O título da aba e o título da janela acompanham o diretório do workspace.

@@ -841,6 +841,7 @@ class _TerminalPageState extends State<TerminalPage> {
                 tabs: _tabs,
                 activeIndex: _activeTab,
                 onSelect: _onTabTapped,
+                onAddTab: () => _addTab(),
               ),
               Expanded(
                 child: LayoutBuilder(
@@ -1079,11 +1080,13 @@ class _TabBar extends StatelessWidget {
     required this.tabs,
     required this.activeIndex,
     required this.onSelect,
+    required this.onAddTab,
   });
 
   final List<_TerminalTab> tabs;
   final int activeIndex;
   final ValueChanged<int> onSelect;
+  final VoidCallback onAddTab;
 
   @override
   Widget build(BuildContext context) {
@@ -1107,7 +1110,36 @@ class _TabBar extends StatelessWidget {
                   onTap: () => onSelect(i),
                 ),
               ],
+              _NewTabButton(onTap: onAddTab),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NewTabButton extends StatelessWidget {
+  const _NewTabButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'Nova aba',
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        hoverColor: context.appColors.tabHover,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(
+            Icons.add_rounded,
+            size: 20,
+            color: context.appColors.muted,
           ),
         ),
       ),
