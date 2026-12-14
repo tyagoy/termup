@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import 'code_viewer_drawer.dart';
 import 'favorites_store.dart';
+import 'image_drawer.dart';
 import 'interface_theme.dart';
 import 'markdown_drawer.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
@@ -603,6 +604,42 @@ class _FilesDrawerState extends State<FilesDrawer> {
     );
   }
 
+  Future<void> _openImage(_FileEntry entry) async {
+    final images = [
+      for (final item in _visibleEntries)
+        if (!item.isDirectory && _isImageFile(item.name)) item.path,
+    ];
+    if (images.isEmpty) images.add(entry.path);
+
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Imagem',
+      barrierColor: context.appColors.scrim,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => ImageDrawer(
+        controller: widget.controller,
+        title: entry.name,
+        initialPath: entry.path,
+        images: images,
+        remote: _remote,
+      ),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+  }
+
   Future<void> _showCreateDialog() async {
     final request = await showDialog<_CreateRequest>(
       context: context,
@@ -1099,6 +1136,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   VoidCallback _entryTap(_FileEntry entry) {
     if (entry.isDirectory) return () => _openFolder(entry.path);
     if (_isMarkdown(entry.name)) return () => _openMarkdown(entry);
+    if (_isImageFile(entry.name)) return () => _openImage(entry);
     if (codeLanguageForFile(entry.name) != null) {
       return () => _openCode(entry);
     }
@@ -1108,6 +1146,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   VoidCallback? _entryDoubleTap(_FileEntry entry) {
     if (entry.isDirectory ||
         _isMarkdown(entry.name) ||
+        _isImageFile(entry.name) ||
         codeLanguageForFile(entry.name) != null) {
       return () => _showDetails(entry);
     }
@@ -2055,6 +2094,26 @@ class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
 const double _filesListIconColumn = 24;
 const double _filesListModifiedColumn = 176;
 
+const List<String> _imageExtensions = [
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+];
+
+bool _isImageFile(String name) {
+  final lower = name.toLowerCase();
+  return _imageExtensions.any((extension) => lower.endsWith(extension));
+}
+
+IconData _entryIcon(_FileEntry entry) {
+  if (entry.isDirectory) return Icons.folder;
+  if (_isImageFile(entry.name)) return Icons.image_outlined;
+  return Icons.insert_drive_file_outlined;
+}
+
 String _formatModified(DateTime? value) {
   if (value == null) return '—';
   final local = value.toLocal();
@@ -2090,7 +2149,7 @@ class _FileListRow extends StatelessWidget {
             SizedBox(
               width: _filesListIconColumn,
               child: Icon(
-                directory ? Icons.folder : Icons.insert_drive_file_outlined,
+                _entryIcon(entry),
                 size: IconSize.base,
                 color: directory
                     ? context.appColors.accent
@@ -2156,9 +2215,7 @@ class _FileTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                entry.isDirectory
-                    ? Icons.folder
-                    : Icons.insert_drive_file_outlined,
+                _entryIcon(entry),
                 size: IconSize.base,
                 color: entry.isDirectory
                     ? context.appColors.accent
