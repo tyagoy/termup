@@ -359,6 +359,7 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
       mouseCursor: _busy ? SystemMouseCursors.basic : SystemMouseCursors.click,
       hoverColor: context.appColors.hover,
       child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.fromLTRB(
           Space.pad,
           Space.gap,
@@ -418,18 +419,25 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
               ),
             ),
             const SizedBox(width: Space.gap),
-            if (busyItem)
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              _ClipboardIconButton(
-                icon: Icons.close_rounded,
-                tooltip: 'Remover da área de transferência',
-                onTap: _busy ? null : () => widget.store.remove(item),
-              ),
+            SizedBox(
+              width: 40,
+              height: 40,
+              child: busyItem
+                  ? const Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : Center(
+                      child: _ClipboardIconButton(
+                        icon: Icons.close_rounded,
+                        tooltip: 'Remover da área de transferência',
+                        onTap: _busy ? null : () => widget.store.remove(item),
+                      ),
+                    ),
+            ),
           ],
         ),
       ),
