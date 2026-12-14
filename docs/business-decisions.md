@@ -425,6 +425,8 @@ Itens atuais (2 divisórias, 10 ações):
   menu com **COPIAR**, **MOVER** e **PROPRIEDADES**. O item entra no topo da
   lista com o modo escolhido; readicionar o mesmo caminho atualiza o modo e o
   move para o topo; acima de 20 itens os mais antigos são descartados.
+- **Lista:** cada item mostra apenas o **nome** do arquivo/pasta; o caminho
+  completo aparece no tooltip ao passar o mouse sobre o item.
 - **Execução:** clicar em um item copia ou move para o diretório atual conforme
   o modo. Cópia mantém o item na lista; movimentação bem-sucedida remove o
   item. Há botão de remover por item com efeito hover (o botão de limpar tudo

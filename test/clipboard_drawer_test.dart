@@ -78,6 +78,8 @@ void main() {
     expect(find.text('Destino'), findsNothing);
     expect(find.byTooltip('Limpar área de transferência'), findsNothing);
     expect(find.text('a.txt'), findsOneWidget);
+    expect(find.text(source.path), findsNothing);
+    expect(find.byTooltip(source.path), findsOneWidget);
     expect(find.text('Copiar'), findsOneWidget);
 
     await tester.tap(find.text('a.txt'));

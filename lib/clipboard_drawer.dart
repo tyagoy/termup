@@ -370,40 +370,35 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
         ),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: IconSize.base,
-              color: item.isDirectory
-                  ? context.appColors.accent
-                  : context.appColors.muted,
-            ),
-            const SizedBox(width: Space.gap),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      fontFamily: Palette.mono,
-                      fontWeight: FontWeight.w600,
-                      color: context.appColors.text,
+              child: Tooltip(
+                message: item.path,
+                waitDuration: const Duration(milliseconds: 500),
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: IconSize.base,
+                      color: item.isDirectory
+                          ? context.appColors.accent
+                          : context.appColors.muted,
                     ),
-                  ),
-                  Text(
-                    item.path,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      fontFamily: Palette.mono,
-                      color: context.appColors.muted,
+                    const SizedBox(width: Space.gap),
+                    Expanded(
+                      child: Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          fontFamily: Palette.mono,
+                          fontWeight: FontWeight.w600,
+                          color: context.appColors.text,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(width: Space.gap),
