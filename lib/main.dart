@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:path/path.dart' as p;
 import 'package:xterm3/xterm.dart' as xterm;
@@ -129,7 +130,7 @@ class _TerminalTab {
   final TerminalController controller;
 }
 
-enum _DrawerKind { scripts, files, git, options }
+enum _DrawerKind { scripts, files, git, docker, options }
 
 class _TerminalPageState extends State<TerminalPage> {
   final FocusNode _terminalFocus = FocusNode(debugLabel: 'terminal');
@@ -413,7 +414,7 @@ class _TerminalPageState extends State<TerminalPage> {
     final hasSelection = selection != null;
 
     const menuWidth = 240.0;
-    const menuHeight = 11 * 48.0 + 2 + 16;
+    const menuHeight = 12 * 48.0 + 2 + 16;
     final media = MediaQuery.sizeOf(context);
     final left = math.max(
       Space.gap,
@@ -501,6 +502,8 @@ class _TerminalPageState extends State<TerminalPage> {
         _toggleDrawer(_DrawerKind.files);
       case 'git':
         _toggleDrawer(_DrawerKind.git);
+      case 'docker':
+        _toggleDrawer(_DrawerKind.docker);
       case 'restart':
         unawaited(_controller.restart());
         _terminalFocus.requestFocus();
@@ -672,9 +675,14 @@ class _TerminalPageState extends State<TerminalPage> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final drawerWidth = _drawerKind == _DrawerKind.files
-                        ? constraints.maxWidth
-                        : math.min(720.0, constraints.maxWidth);
+                    final drawerWidth = switch (_drawerKind) {
+                      _DrawerKind.files => constraints.maxWidth,
+                      _DrawerKind.docker => math.min(
+                        820.0,
+                        constraints.maxWidth,
+                      ),
+                      _ => math.min(720.0, constraints.maxWidth),
+                    };
                     final gitOverlayWidth = math.min(
                       720.0,
                       constraints.maxWidth,
@@ -784,6 +792,12 @@ class _TerminalPageState extends State<TerminalPage> {
                                   _DrawerKind.git => GitDrawer(
                                     controller: controller,
                                     visible: _drawerOpen,
+                                  ),
+                                  _DrawerKind.docker => DockerDrawer(
+                                    controller: controller,
+                                    path: controller.currentDirectory,
+                                    visible: _drawerOpen,
+                                    onClose: _closeDrawer,
                                   ),
                                   _DrawerKind.options => OptionsDrawer(
                                     initial: _settings,
@@ -1097,9 +1111,14 @@ class _TerminalMenu extends StatelessWidget {
               onTap: () => onAction('files'),
             ),
             _MenuAction(
-              icon: Icons.account_tree_outlined,
+              svgAsset: 'assets/icons/git-scm.svg',
               label: 'GITOOLS',
               onTap: () => onAction('git'),
+            ),
+            _MenuAction(
+              svgAsset: 'assets/icons/docker.svg',
+              label: 'DOCKER',
+              onTap: () => onAction('docker'),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
             _MenuAction(
@@ -1132,13 +1151,15 @@ class _TerminalMenu extends StatelessWidget {
 
 class _MenuAction extends StatelessWidget {
   const _MenuAction({
-    required this.icon,
+    this.icon,
+    this.svgAsset,
     required this.label,
     required this.onTap,
     this.enabled = true,
-  });
+  }) : assert(icon != null || svgAsset != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final String? svgAsset;
   final String label;
   final VoidCallback onTap;
   final bool enabled;
@@ -1160,7 +1181,17 @@ class _MenuAction extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: Space.pad),
           child: Row(
             children: [
-              Icon(icon, size: IconSize.base, color: color),
+              if (svgAsset != null)
+                SvgPicture.asset(
+                  svgAsset!,
+                  width: IconSize.base,
+                  height: IconSize.base,
+                  colorFilter: enabled
+                      ? null
+                      : ColorFilter.mode(color, BlendMode.srcIn),
+                )
+              else
+                Icon(icon, size: IconSize.base, color: color),
               const SizedBox(width: Space.gap),
               Text(
                 label,
