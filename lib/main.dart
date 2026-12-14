@@ -875,6 +875,7 @@ class _TerminalPageState extends State<TerminalPage> {
                                     controller: controller,
                                     path: _dockerOverlayPath,
                                     visible: _dockerOverlayOpen,
+                                    onClose: _closeDockerOverlay,
                                   ),
                                 ),
                               ),

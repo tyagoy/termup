@@ -18,6 +18,7 @@ class DockerDrawer extends StatefulWidget {
     required this.controller,
     required this.path,
     required this.visible,
+    required this.onClose,
   });
 
   final TerminalController controller;
@@ -25,6 +26,7 @@ class DockerDrawer extends StatefulWidget {
   /// Folder selected in the files drawer.
   final String path;
   final bool visible;
+  final VoidCallback onClose;
 
   @override
   State<DockerDrawer> createState() => _DockerDrawerState();
@@ -477,7 +479,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
             _DockerIconButton(
               icon: Icons.close_rounded,
               tooltip: 'Fechar',
-              onTap: () => Navigator.of(context).pop(),
+              onTap: widget.onClose,
             ),
           ],
         ),

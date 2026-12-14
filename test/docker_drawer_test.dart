@@ -22,6 +22,7 @@ services:
 
     final controller = TerminalController(initialDirectory: directory.path);
     addTearDown(controller.dispose);
+    var closed = false;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -30,6 +31,7 @@ services:
             controller: controller,
             path: directory.path,
             visible: true,
+            onClose: () => closed = true,
           ),
         ),
       ),
@@ -64,6 +66,10 @@ services:
 
     expect(find.text('worker'), findsOneWidget);
     expect(compose.readAsStringSync(), contains('busybox'));
+
+    await tester.tap(find.byTooltip('Fechar'));
+    await tester.pump();
+    expect(closed, isTrue);
   });
 
   testWidgets('explains when no compose file exists', (tester) async {
@@ -80,6 +86,7 @@ services:
             controller: controller,
             path: directory.path,
             visible: true,
+            onClose: () {},
           ),
         ),
       ),
