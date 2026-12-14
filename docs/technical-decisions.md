@@ -24,6 +24,7 @@ build. Cada item tem um identificador `TD-xx`.
 | `file_selector` | Importação de fontes/temas. |
 | `flutter_markdown_plus` | Renderização de Markdown (substituiu `flutter_markdown`, deprecado). |
 | `re_editor` + `re_highlight` | Editor somente leitura com syntax highlighting. |
+| `mpv_kit` + `mpv_kit_video` | Reprodução de vídeo (libmpv via FFI + plugin de textura). |
 | `flutter_svg` | Ícones vetoriais Git e Docker. |
 | `yaml` | Parsing de `compose.yaml` e validação de YAML. |
 | `yaml_edit` | Edição cirúrgica do YAML preservando comentários/formatação. |
@@ -265,7 +266,41 @@ build. Cada item tem um identificador `TD-xx`.
 
 ## 5. Tema e ícones
 
-### TD-18 — Tema de interface como `ThemeExtension`
+### TD-18 — Visualizador de vídeo com `mpv_kit_video`
+- Dependências: `mpv_kit: ^0.1.2` e `mpv_kit_video: 0.1.6` (fixado). O
+  `mpv_kit_video` reexporta o `mpv_kit` e depende de `mpv_kit_libs` (hook de
+  build que baixa/empacota libmpv e suas dependências como code assets).
+  - **Não usar 0.1.8/0.1.9:** o `anime4k.dart` publicado referencia tipos
+    (`Anime4kMode`, `Anime4kVariant`, `Anime4kGateDecision`) ausentes no
+    pacote, quebrando a compilação de testes.
+  - **`dependency_overrides: meta: ^1.19.0`:** `mpv_kit_libs` → `hooks` →
+    `record_use` exige `meta ^1.19.0`, enquanto o Flutter 3.41.9 fixa
+    `meta 1.17.0`. O override resolve o grafo; analyze/test/build passam.
+- Linux: o hook coloca `libmpv.so.2` e dependências em `bundle/lib`
+  (`RUNPATH $ORIGIN`). O plugin nativo `mpv_kit_video` é compilado em CMake
+  (requer `libepoxy`/GTK presentes no toolchain do Flutter) com backend
+  Vulkan, OpenGL e fallback software.
+- Em runtime no Linux, `VideoDrawer` passa explicitamente
+  `Player(libraryPath: p.join(dirname(Platform.resolvedExecutable), 'lib',
+  'libmpv.so.2'))` quando o arquivo empacotado existe; nos demais casos usa o
+  resolvedor padrão do `mpv_kit`.
+- `VideoDrawer` (`lib/video_drawer.dart`) é uma rota **full width** aberta por
+  `showGeneralDialog` com slide da direita (mesmo padrão dos visualizadores).
+  Ciclo de vida: `Player()` → `MpvVideoController.create(player)` →
+  `player.open(Uri.file(path).toString())`; `dispose` cancela a assinatura de
+  erros e chama `player.dispose()` (que dispara o dispose hook do controller).
+- Controles reativos via `MpvState` (`paused`, `position`, `duration`,
+  `muted`, `volume`, `buffering`, `completed`) com `StreamBuilder`; seek usa
+  estado local de arraste (`_dragPositionMs`). Ao finalizar, play faz seek para
+  zero e reproduz.
+- Reprodução remota (SSH) não é suportada: o mpv roda localmente e o arquivo
+  remoto não é baixado; a UI mostra mensagem centralizada.
+- Extensões em `videoExtensions`/`isVideoFile`; `.ts`/`.mts` ficam de fora para
+  não conflitar com TypeScript. Ícone `movie_outlined` no explorador.
+- Testes: `test/video_drawer_test.dart` cobre detecção de extensões e render
+  full width com a mensagem de limitação remota (sem inicializar libmpv).
+
+### TD-19 — Tema de interface como `ThemeExtension`
 - `InterfaceColors extends ThemeExtension<InterfaceColors>` em
   `lib/interface_theme.dart`; 12 cores.
 - `InterfaceThemeCatalog.load()` lê `assets/themes/termup-dark.json` e
@@ -280,7 +315,7 @@ build. Cada item tem um identificador `TD-xx`.
 - Temas de terminal (`lib/terminal_themes.dart`) são separados da interface.
 - Cores de status do Git adaptam verde/roxo/amarelo no tema claro para contraste.
 
-### TD-19 — SVG e ícones
+### TD-20 — SVG e ícones
 - `flutter_svg` com assets em `assets/icons/`.
 - `git-scm.svg`: cópia limpa (sem `DOCTYPE`/comentário), mantendo `#F05133`.
 - `docker.svg`: copiado do arquivo original (azul `#2497ED`).
@@ -293,7 +328,7 @@ build. Cada item tem um identificador `TD-xx`.
 
 ## 6. Mini apps
 
-### TD-20 — GitGUI
+### TD-21 — GitGUI
 - `lib/git_drawer.dart` (`GitDrawer`) aceita `controller`, `visible` e `path`
   opcional (quando informado, usa esse diretório em vez de
   `controller.currentDirectory`).
@@ -307,7 +342,7 @@ build. Cada item tem um identificador `TD-xx`.
 - No app atual abre como overlay sobre o workspace (720 px), não como drawer
   global.
 
-### TD-21 — Docker Compose: descoberta e estado
+### TD-22 — Docker Compose: descoberta e estado
 - Descoberta local com `Directory.list` e remota com `listShellDirectory`;
   candidatos: extensão `.yml`/`.yaml` cujo nome contenha “compose”; ordenação
   por prioridade (`compose.yaml`, `compose.yml`, `docker-compose.yaml`,
@@ -328,7 +363,7 @@ build. Cada item tem um identificador `TD-xx`.
 - Ação de execução/parada/derrube bloqueia enquanto `_busy` e atualiza o estado
   ao final.
 
-### TD-22 — Docker Compose: edição de serviço
+### TD-23 — Docker Compose: edição de serviço
 - Clicar no serviço abre `_ServiceEditDrawer` via `showGeneralDialog` com slide
   da direita; largura máxima 720 px.
 - Campos e transformação:
@@ -347,7 +382,7 @@ build. Cada item tem um identificador `TD-xx`.
 - O drawer usa `_DockerTextButton` (altura mínima 48 px) e `_DockerIconButton`
   (padding 8 px, ícone 24 px).
 
-### TD-23 — Automações e integração remota
+### TD-24 — Automações e integração remota
 - `ScriptStore` persiste `scripts.json` atomicamente; `ScriptEntry`
   (`id`, `name`, `path`, `context`, `RunContext`).
 - `buildScriptCommand` gera comando POSIX ou PowerShell conforme o contexto.
@@ -360,8 +395,8 @@ build. Cada item tem um identificador `TD-xx`.
 
 ## 7. Qualidade, testes e acessibilidade
 
-### TD-24 — Estratégia de testes
-- `flutter_test`; 47 testes ao final desta documentação; `flutter analyze` sem
+### TD-25 — Estratégia de testes
+- `flutter_test`; 49 testes ao final desta documentação; `flutter analyze` sem
   avisos.
 - Seams de injeção usados:
   - `SettingsStore(filePath:)`, `FavoritesStore(filePath:)`,
@@ -376,10 +411,11 @@ build. Cada item tem um identificador `TD-xx`.
   dentro da zona `fake_async` deixa timers pendentes; por isso o status do
   Docker é injetável e `ps` não usa `Future.timeout`.
 - `pty_smoke_test.dart` é opt-in (integração real de pty); não roda por padrão.
-- Testes cobrem stores, temas, CLI, drawers, visualizadores, Docker (drawer,
-  serviços, edição e estado vazio) e workspace.
+- Testes cobrem stores, temas, CLI, drawers, visualizadores (incluindo
+  extensões de vídeo e limitação remota), Docker (drawer, serviços, edição e
+  estado vazio) e workspace.
 
-### TD-25 — Acessibilidade e UX técnica
+### TD-26 — Acessibilidade e UX técnica
 - Separador do breadcrumb `›` dentro de `ExcludeSemantics` (decorativo).
 - Ícones de ação usam `semanticLabel`/`Tooltip`; tooltips com
   `waitDuration` de 400–500 ms.
@@ -396,7 +432,7 @@ build. Cada item tem um identificador `TD-xx`.
 - `Esc` também é tratado em `_handleTerminalKey` quando o terminal tem foco e há
   mini app aberto.
 
-### TD-26 — Convenções de código
+### TD-27 — Convenções de código
 - Interface e mensagens em pt-BR; nomes de classes/arquivos em inglês.
 - Drawers/modais privados ficam no mesmo arquivo da feature (`_Files*`,
   `_Docker*`, `_ServiceEditDrawer`, etc.).

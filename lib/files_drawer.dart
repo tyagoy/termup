@@ -15,6 +15,7 @@ import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'script_store.dart' show defaultHomeDirectory;
 import 'settings_store.dart' show FilesLayout, FilesSettings;
 import 'terminal_controller.dart';
+import 'video_drawer.dart';
 
 /// Right-side drawer that lists the folder of the active shell and lets the
 /// user navigate the file system with the mouse.
@@ -636,6 +637,31 @@ class _FilesDrawerState extends State<FilesDrawer> {
     );
   }
 
+  Future<void> _openVideo(_FileEntry entry) async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Vídeo',
+      barrierColor: context.appColors.scrim,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) =>
+          VideoDrawer(title: entry.name, path: entry.path, remote: _remote),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+  }
+
   Future<void> _showCreateDialog() async {
     final request = await showDialog<_CreateRequest>(
       context: context,
@@ -1149,6 +1175,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
     if (entry.isDirectory) return () => _openFolder(entry.path);
     if (_isMarkdown(entry.name)) return () => _openMarkdown(entry);
     if (_isImageFile(entry.name)) return () => _openImage(entry);
+    if (isVideoFile(entry.name)) return () => _openVideo(entry);
     if (codeLanguageForFile(entry.name) != null) {
       return () => _openCode(entry);
     }
@@ -1159,6 +1186,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
     if (entry.isDirectory ||
         _isMarkdown(entry.name) ||
         _isImageFile(entry.name) ||
+        isVideoFile(entry.name) ||
         codeLanguageForFile(entry.name) != null) {
       return () => _showDetails(entry);
     }
@@ -2123,6 +2151,7 @@ bool _isImageFile(String name) {
 IconData _entryIcon(_FileEntry entry) {
   if (entry.isDirectory) return Icons.folder;
   if (_isImageFile(entry.name)) return Icons.image_outlined;
+  if (isVideoFile(entry.name)) return Icons.movie_outlined;
   return Icons.insert_drive_file_outlined;
 }
 

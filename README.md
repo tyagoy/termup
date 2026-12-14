@@ -12,7 +12,7 @@ automações, arquivos, Git e Docker Compose.
 - Workspace por aba com alternância exclusiva entre **Terminal** e
   **Explorador de arquivos**, ambos ligados ao mesmo diretório.
 - Explorador com volumes, favoritos, breadcrumb, layouts de grade/lista e
-  visualizadores de Markdown, código e imagens.
+  visualizadores de Markdown, código, imagens e vídeo.
 - **GitGUI** para branches, stage, commit, push e pull.
 - **Docker Compose** para listar, executar, parar e editar serviços.
 
@@ -109,6 +109,7 @@ lib/
   markdown_drawer.dart    # visualizador Markdown
   code_viewer_drawer.dart # visualizador de código com syntax highlighting
   image_drawer.dart       # visualizador de imagens com carregamento preguiçoso
+  video_drawer.dart       # visualizador de vídeo full width (mpv_kit/libmpv)
   git_drawer.dart         # GitGUI (branches, stage, commit, push/pull)
   docker_drawer.dart      # Docker Compose (serviços, execução e edição)
   search_dialog.dart      # modal de pesquisa com expressão regular
@@ -136,6 +137,7 @@ test/
   markdown_drawer_test.dart
   code_viewer_drawer_test.dart
   image_drawer_test.dart  # modo único e lista com carregamento preguiçoso
+  video_drawer_test.dart  # extensões de vídeo e limitação em SSH
   docker_drawer_test.dart # serviços, estados e edição do Compose
   git_path_test.dart
   pty_smoke_test.dart     # integração real (opt-in, veja abaixo)
@@ -271,9 +273,10 @@ No modo **Explorador**:
 - Visualizações **Grade** e **Lista** (ícone, nome e data de modificação),
   escolhidas no botão **Exibição** (olho), junto com mostrar/ocultar arquivos
   ocultos. As preferências ficam em `settings.json`.
-- Clique abre pastas; arquivos Markdown, de código e imagens abrem nos drawers
-  próprios; os demais abrem **Propriedades**.
-- Duplo clique em pastas, Markdown, código ou imagens abre **Propriedades**.
+- Clique abre pastas; arquivos Markdown, de código, imagens e vídeos abrem nos
+  drawers próprios; os demais abrem **Propriedades**.
+- Duplo clique em pastas, Markdown, código, imagens ou vídeos abre
+  **Propriedades**.
 - A barra inferior tem **Adicionar** (diretório, arquivo ou link simbólico),
   **Favoritos** e **Exibição**, além dos botões **GitGUI** e **Docker Compose**.
 - O botão de fechar no breadcrumb ou `Esc` volta ao modo terminal.
@@ -295,6 +298,9 @@ salva. Os favoritos ficam em:
 - **Imagens** (PNG, JPG/JPEG, GIF, WebP, BMP), em modo **imagem única** ou
   **lista vertical**. Na lista, apenas a imagem central e as vizinhas ficam
   decodificadas; as demais são descarregadas do cache para limitar a memória.
+- **Vídeo** (MP4, MKV, WebM, MOV, AVI, etc.) em drawer **full width** usando
+  `mpv_kit_video` (libmpv), com play/pause, seek, volume/mudo e indicador de
+  buffering. Reprodução local apenas; em SSH mostra aviso de limitação.
 
 ### GitGUI
 

@@ -171,11 +171,12 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 - **Clique em arquivo:**
   - Markdown (`.md`, `.markdown`, `.mdown`, `.mkd`) → visualizador Markdown.
   - Imagem (`PNG`, `JPG/JPEG`, `GIF`, `WebP`, `BMP`) → visualizador de imagens.
+  - Vídeo (extensões da BR-22) → visualizador de vídeo.
   - Código (extensões reconhecidas pelo visualizador; inclui `.svg` como XML) →
     visualizador de código.
   - Demais → modal **Propriedades**.
-- **Duplo clique:** abre **Propriedades** para pastas, Markdown, imagens e
-  arquivos de código.
+- **Duplo clique:** abre **Propriedades** para pastas, Markdown, imagens,
+  vídeos e arquivos de código.
 - **Propriedades:** metadados, renomear, permissões POSIX (dono/grupo/outros:
   ler/escrever/executar), salvar e excluir. Funciona local e em SSH
   (`stat`, `mv`, `chmod`, `rm`, `rmdir`).
@@ -222,7 +223,24 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 
 ## 4. Mini apps
 
-### BR-22 — GitGUI
+### BR-22 — Visualizador de vídeo
+- Abre em um drawer **full width** (largura e altura totais da janela) ao clicar
+  em um arquivo de vídeo no explorador; duplo clique abre **Propriedades**.
+- Formatos reconhecidos: `.mp4`, `.m4v`, `.mkv`, `.webm`, `.mov`, `.avi`,
+  `.wmv`, `.flv`, `.mpg`, `.mpeg`, `.ogv`, `.3gp`, `.m2ts`, `.vob`
+  (`.ts` e `.mts` continuam no visualizador de código para não conflitar com
+  TypeScript).
+- Reprodução com `mpv_kit_video` (libmpv): inicia automaticamente, com controles
+  de **play/pause**, barra de progresso/seek com tempo atual/total, **mudo** e
+  **volume**, indicador de buffering e estado “Finalizado”.
+- Fecha por `Esc` ou pelo botão **fechar** da barra de título.
+- **Somente arquivos locais**: em sessões SSH mostra uma mensagem centralizada
+  informando que a reprodução de vídeo não é suportada.
+- Falha ao iniciar o reprodutor ou abrir o vídeo mostra mensagem centralizada;
+  erros durante a reprodução aparecem em uma faixa no topo do player.
+- Ícone do arquivo de vídeo no explorador: `Icons.movie_outlined`.
+
+### BR-23 — GitGUI
 - Nome atual: **GitGUI** (antes “Gitools”).
 - Abre como overlay sobre o workspace atual (terminal ou explorador), usando o
   diretório do workspace; largura de 720 px.
@@ -232,7 +250,7 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 - Ícone: `assets/icons/git-scm.svg` (laranja do Git), também no menu de contexto
   e na barra do explorador.
 
-### BR-23 — Docker Compose
+### BR-24 — Docker Compose
 - **Abertura:** botão **Docker** ao lado do GitGUI no explorador e no menu de
   contexto do terminal; overlay sobre o workspace atual, largura 820 px.
 - **Descoberta do arquivo:** procura no diretório do workspace arquivos
@@ -266,7 +284,7 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
   Atualizar fica na barra de ações inferior.
 - Funciona local e via SSH.
 
-### BR-24 — Automações (scripts)
+### BR-25 — Automações (scripts)
 - Catálogo persistido em `~/.config/termup/scripts.json` com CRUD de **nome**,
   **caminho** e **contexto** (`pwd` ou `script`).
 - O app **não cria, sobrescreve nem apaga** o arquivo real da automação; apenas
@@ -280,7 +298,7 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 - O formulário de automação ocupa até 720 px.
 - O drawer de automações abre por `Ctrl+Shift+E` ou menu de contexto.
 
-### BR-25 — Opções
+### BR-26 — Opções
 - Drawer com abas **Interface**, **Terminal** e **Integração**.
 - **Interface:** temas Escuro, Claro ou importação de JSON de tema.
 - **Terminal:** esquema de cores (Termup, Dracula, Solarized Dark, Nord, Gruvbox
@@ -291,12 +309,12 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
   aplicadas na hora; troca de shell vale para novas abas e para **REINICIAR**.
 - O estado “drawer aberto” é por aba (em memória).
 
-### BR-26 — Busca no terminal
+### BR-27 — Busca no terminal
 - Modal com expressão regular e cor de destaque; linhas correspondentes do
   buffer são marcadas em tempo real; padrão e cor ficam em memória na sessão;
   busca vazia remove os destaques.
 
-### BR-27 — Menu de contexto do terminal
+### BR-28 — Menu de contexto do terminal
 Itens atuais (2 divisórias, 10 ações):
 1. **COPIAR** (desabilitado sem seleção), **COLAR**, **LIMPAR**, **PESQUISAR**
 2. **AUTOMAÇÕES**, **GITGUI**, **DOCKER**
@@ -306,7 +324,7 @@ Itens atuais (2 divisórias, 10 ações):
 - **ARQUIVOS** e **TERMINAL** foram removidos do menu: explorador é acessado
   clicando na aba ativa; nova aba pela mini aba `+`.
 
-### BR-28 — Integração com o sistema
+### BR-29 — Integração com o sistema
 - Extensão do Nautilus adiciona **Abrir no TermUp** no menu de contexto (fundo
   da pasta, pasta selecionada, arquivos ou múltiplas pastas → múltiplas abas).
 - CLI aceita `--directory <caminho>` (ou caminhos posicionais via
@@ -319,7 +337,7 @@ Itens atuais (2 divisórias, 10 ações):
 
 ## 5. Aparência, tema e padronização
 
-### BR-29 — Tema escuro e tema claro por inversão de luminância
+### BR-30 — Tema escuro e tema claro por inversão de luminância
 - **Escuro:** `background #141619`, `panel #191C20`, `tabBar #141619`,
   `hover/tabHover/barHover #2A2E34`, `surface #1F2227`, `line #30353D`,
   `text #D7DEE8`, `muted #9A9A9A`, `accent #7DD3FC`, `danger #E06C75`.
@@ -333,7 +351,7 @@ Itens atuais (2 divisórias, 10 ações):
 - **Status Git:** tons de verde/roxo/amarelo adaptados para contraste no tema
   claro (`#1A7F37`, `#8250DF`, `#9A6700`).
 
-### BR-30 — Títulos de todos os drawers têm ícone
+### BR-31 — Títulos de todos os drawers têm ícone
 - Ícone à esquerda, 24 px, cor `muted`, seguido de espaçamento 8 px e título:
   - Arquivos → `folder_outlined`
   - Automações → `bolt_rounded`
@@ -345,8 +363,9 @@ Itens atuais (2 divisórias, 10 ações):
   - Markdown → `article_outlined`
   - Código → `code_rounded`
   - Imagem → `image_outlined`
+  - Vídeo → `movie_outlined`
 
-### BR-31 — Ícones SVG e marca
+### BR-32 — Ícones SVG e marca
 - GitGUI usa `assets/icons/git-scm.svg` (laranja `#F05133`).
 - Docker usa `assets/icons/docker.svg` (azul `#2497ED`).
 - Ícones mantêm a cor de marca quando habilitados; quando desabilitados, são
@@ -354,7 +373,7 @@ Itens atuais (2 divisórias, 10 ações):
 - O nome “Gitools” foi substituído por **GitGUI** em toda a interface e
   documentação.
 
-### BR-32 — Larguras máximas de modais e drawers
+### BR-33 — Larguras máximas de modais e drawers
 
 | Elemento | Largura máxima |
 | --- | --- |
@@ -370,18 +389,19 @@ Itens atuais (2 divisórias, 10 ações):
 | Drawer de branch (GitGUI) | 1080 px |
 | Visualizador Markdown | 1080 px |
 | Visualizador de código / imagens | 1280 px |
+| Visualizador de vídeo | Full width (100% da janela) |
 
-### BR-33 — Padrão dos botões de modal
+### BR-34 — Padrão dos botões de modal
 - Botões de ação de rodapé (CANCELAR/SALVAR etc.) têm altura mínima de 48 px,
   padding horizontal de 16 px, rodapé com padding de 16 px e espaçamento de 8 px
   entre botões — o mesmo padrão em todos os modais, inclusive no drawer de
   edição de serviço do Docker.
 
-### BR-34 — Mensagens de estado vazio
+### BR-35 — Mensagens de estado vazio
 - Mensagens de “não encontrado” em drawers (ex.: Docker sem Compose, GitGUI sem
   repositório) usam texto centralizado, sem ícone e sem botão.
 
-### BR-35 — Idioma e tokens visuais
+### BR-36 — Idioma e tokens visuais
 - Textos da interface em **português (pt-BR)**, com rótulos técnicos em
   maiúsculas quando seguem o padrão dos menus.
 - Tokens globais: `Space.pad = 16`, `Space.gap = 8`, `Type.base = 16`,

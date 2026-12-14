@@ -4,6 +4,7 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   file_selector_windows
+  mpv_kit_video
   screen_retriever_windows
   window_manager
 )
