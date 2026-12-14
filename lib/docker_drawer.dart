@@ -432,7 +432,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _header(),
-            _pathBar(),
             Expanded(child: _body()),
           ],
         ),
@@ -475,16 +474,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
               _composeSelector(),
               const SizedBox(width: Space.gap),
             ],
-            _DockerIconButton(
-              icon: Icons.refresh_rounded,
-              tooltip: 'Atualizar',
-              onTap: _busy ? null : _load,
-            ),
-            _DockerIconButton(
-              icon: _editing ? Icons.close_rounded : Icons.edit_outlined,
-              tooltip: _editing ? 'Cancelar edição' : 'Editar YAML',
-              onTap: _composePath == null ? null : _toggleEdit,
-            ),
             _DockerIconButton(
               icon: Icons.close_rounded,
               tooltip: 'Fechar',
@@ -539,36 +528,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
             color: context.appColors.muted,
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _pathBar() {
-    final text = _composePath ?? _path;
-    return Material(
-      color: context.appColors.panel,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.pad,
-          vertical: Space.gap,
-        ),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.appColors.line)),
-        ),
-        child: Tooltip(
-          message: text,
-          waitDuration: const Duration(milliseconds: 500),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: Type.base,
-              fontFamily: Palette.mono,
-              color: context.appColors.text,
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -826,6 +785,19 @@ class _DockerDrawerState extends State<DockerDrawer> {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           const Spacer(),
+          _groupedActions([
+            _DockerActionButton(
+              icon: Icons.refresh_rounded,
+              tooltip: 'Atualizar',
+              onTap: _busy ? null : _load,
+            ),
+            _DockerActionButton(
+              icon: Icons.edit_outlined,
+              tooltip: 'Editar YAML',
+              onTap: _busy ? null : _toggleEdit,
+            ),
+          ]),
+          const SizedBox(width: Space.gap),
           _groupedActions([
             _DockerActionButton(
               icon: Icons.play_arrow_rounded,

@@ -43,7 +43,6 @@ services:
     expect(find.text('db'), findsOneWidget);
     expect(find.text('nginx:alpine'), findsOneWidget);
     expect(find.text('postgres:16'), findsOneWidget);
-    expect(find.textContaining('compose.yaml'), findsWidgets);
 
     await tester.tap(find.byTooltip('Editar YAML'));
     await tester.pump();
