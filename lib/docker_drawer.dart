@@ -1433,7 +1433,7 @@ class _DockerTextButton extends StatelessWidget {
               alpha: 0.35,
             ),
             side: BorderSide(color: context.appColors.line),
-            minimumSize: const Size(0, 40),
+            minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: Space.pad),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(Corner.radius),
