@@ -151,7 +151,7 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
   **grupos de botões agrupados** (borda externa única, divisórias internas,
   tamanho do conteúdo).
 - **Grupos atuais:**
-  - Ações: **Adicionar**, **Favoritos**, **Exibição**.
+  - Ações: **Adicionar**, **Colar**, **Favoritos**, **Exibição**.
   - Ferramentas: **GitGUI** e **Docker Compose** (ícones SVG).
 - **Espaçamentos:** padding superior/inferior/direito de 8 px, padding esquerdo
   de 16 px; altura dos botões 48 px; separação entre grupos de 8 px.
@@ -177,6 +177,9 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
   - Demais → modal **Propriedades**.
 - **Duplo clique:** abre **Propriedades** para pastas, Markdown, imagens,
   vídeos e arquivos de código.
+- **Clique com o botão direito:** abre menu com **COPIAR**, **MOVER** e
+  **PROPRIEDADES**; os dois primeiros adicionam o item à área de transferência
+  (BR-37).
 - **Propriedades:** metadados, renomear, permissões POSIX (dono/grupo/outros:
   ler/escrever/executar), salvar e excluir. Funciona local e em SSH
   (`stat`, `mv`, `chmod`, `rm`, `rmdir`).
@@ -364,6 +367,7 @@ Itens atuais (2 divisórias, 10 ações):
   - Código → `code_rounded`
   - Imagem → `image_outlined`
   - Vídeo → `movie_outlined`
+  - Área de transferência → `content_paste_rounded`
 
 ### BR-32 — Ícones SVG e marca
 - GitGUI usa `assets/icons/git-scm.svg` (laranja `#F05133`).
@@ -390,6 +394,7 @@ Itens atuais (2 divisórias, 10 ações):
 | Visualizador Markdown | 1080 px |
 | Visualizador de código / imagens | 1280 px |
 | Visualizador de vídeo | Full width (100% da janela) |
+| Drawer Área de transferência | 720 px |
 
 ### BR-34 — Padrão dos botões de modal
 - Botões de ação de rodapé (CANCELAR/SALVAR etc.) têm altura mínima de 48 px,
@@ -409,7 +414,33 @@ Itens atuais (2 divisórias, 10 ações):
 
 ---
 
-## 6. Decisões revertidas (não reintroduzir sem novo pedido)
+## 6. Área de transferência (copiar e mover arquivos)
+
+### BR-37 — Clipboard de arquivos com operação por item
+- **Decisão:** o botão **Colar** na barra de ações do explorador abre o drawer
+  **Área de transferência** (à direita, até 720 px), mostrando o diretório de
+  destino atual e uma **lista finita** (máximo 20 itens, em memória,
+  compartilhada entre abas).
+- **Adição de itens:** clique com o botão direito em um arquivo/pasta abre o
+  menu com **COPIAR**, **MOVER** e **PROPRIEDADES**. O item entra no topo da
+  lista com o modo escolhido; readicionar o mesmo caminho atualiza o modo e o
+  move para o topo; acima de 20 itens os mais antigos são descartados.
+- **Execução:** clicar em um item copia ou move para o diretório atual conforme
+  o modo. Cópia mantém o item na lista; movimentação bem-sucedida remove o
+  item. Há botão de remover por item e **Limpar** no cabeçalho.
+- **Conflitos:** nunca sobrescreve silenciosamente. Se o destino existir, um
+  diálogo oferece **CANCELAR**, **MANTER AMBOS** (`arquivo (1).ext` ou
+  `pasta (1)`) e **SUBSTITUIR**. Copiar para a mesma pasta gera automaticamente
+  um nome livre; mover para a mesma pasta avisa que o item já está lá.
+- **Segurança:** impede copiar/mover uma pasta para dentro dela mesma.
+- **Local x SSH:** usa `dart:io` no modo local e comandos shell (`cp -a`, `mv`,
+  `rm -rf`) no modo SSH; itens de um contexto não podem ser colados no outro
+  (local ↔ SSH é bloqueado com mensagem).
+- **Feedback:** o drawer mostra mensagem de sucesso/erro e o explorador
+  recarrega a pasta após a operação.
+- **Estado vazio:** texto centralizado “A área de transferência está vazia.”.
+
+## 7. Decisões revertidas (não reintroduzir sem novo pedido)
 
 | Decisão antiga | Estado atual |
 | --- | --- |

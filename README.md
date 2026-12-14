@@ -111,6 +111,9 @@ lib/
   image_drawer.dart       # visualizador de imagens com carregamento preguiçoso
   video_drawer.dart       # visualizador de vídeo full width (mpv_kit/libmpv)
   native_locale.dart      # força LC_NUMERIC=C (requisito do libmpv)
+  clipboard_store.dart    # área de transferência de arquivos (copiar/mover)
+  clipboard_drawer.dart   # drawer para colar itens da área de transferência
+  file_transfer.dart      # cópia/movimentação local e remota
   git_drawer.dart         # GitGUI (branches, stage, commit, push/pull)
   docker_drawer.dart      # Docker Compose (serviços, execução e edição)
   search_dialog.dart      # modal de pesquisa com expressão regular
@@ -139,6 +142,9 @@ test/
   code_viewer_drawer_test.dart
   image_drawer_test.dart  # modo único e lista com carregamento preguiçoso
   video_drawer_test.dart  # extensões de vídeo e limitação em SSH
+  clipboard_store_test.dart # limite, deduplicação e notificações da área de transferência
+  file_transfer_test.dart # cópia/movimentação local e nomes únicos
+  clipboard_drawer_test.dart # copiar/mover e conflito no drawer
   docker_drawer_test.dart # serviços, estados e edição do Compose
   git_path_test.dart
   pty_smoke_test.dart     # integração real (opt-in, veja abaixo)
@@ -279,7 +285,12 @@ No modo **Explorador**:
 - Duplo clique em pastas, Markdown, código, imagens ou vídeos abre
   **Propriedades**.
 - A barra inferior tem **Adicionar** (diretório, arquivo ou link simbólico),
-  **Favoritos** e **Exibição**, além dos botões **GitGUI** e **Docker Compose**.
+  **Colar**, **Favoritos** e **Exibição**, além dos botões **GitGUI** e
+  **Docker Compose**.
+- Clique com o botão direito em um arquivo/pasta abre **COPIAR**, **MOVER** e
+  **PROPRIEDADES**; o botão **Colar** abre o drawer da área de transferência,
+  onde clicar em um item copia ou move para o diretório atual (com diálogo de
+  conflito: cancelar, manter ambos ou substituir).
 - O botão de fechar no breadcrumb ou `Esc` volta ao modo terminal.
 
 ### Favoritos

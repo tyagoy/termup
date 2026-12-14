@@ -399,10 +399,47 @@ build. Cada item tem um identificador `TD-xx`.
 
 ---
 
-## 7. Qualidade, testes e acessibilidade
+## 7. Área de transferência de arquivos
+
+### TD-28 — Arquitetura da área de transferência
+- `ClipboardStore` (`lib/clipboard_store.dart`) é um `ChangeNotifier` global
+  (instância única em `TerminalPage`, passada ao `FilesDrawer`), mantido em
+  memória com `maxItems = 20`. Cada `ClipboardItem` tem `name`, `path`,
+  `isDirectory`, `operation` (`copy`/`move`) e `remote`. `add` deduplica por
+  `(path, remote)`, atualiza a operação e insere no topo; `remove`/`clear`
+  notificam apenas quando a lista muda.
+- `file_transfer.dart`:
+  - local: cópia recursiva com `dart:io` (preserva symlinks); `move` tenta
+    `rename` e cai para copiar+apagar em cross-device (EXDEV); `overwrite`
+    valida a origem antes de apagar o destino;
+  - remoto: `cp -a --`, `mv --` e `rm -rf --` com `quoteShellPath` e marcador
+    `__TERMUP_TRANSFER_OK__` via `runShellCommand`; origem validada com
+    `shellPathExists`;
+  - nomes livres: `uniqueLocalDestination`/`uniqueRemoteDestination` geram
+    `nome (1)`, `nome (2)`, ... (pastas não têm extensão quebrada).
+- `ClipboardDrawer` (`lib/clipboard_drawer.dart`) é uma rota
+  `showGeneralDialog` deslizando da direita, com `Align(centerRight)` e
+  `maxWidth: 720`. Recebe `controller`, `directory`, `remote`, `store` e
+  `onChanged`. A lista reage via `ListenableBuilder(store)`; cada operação usa
+  `_busyItem` (spinner na linha) e feedback no rodapé; `onChanged` dispara
+  `_load()` no `FilesDrawer` para atualizar a listagem atrás do drawer.
+- Conflito: `_ConflictDialog` devolve `keepBoth`/`overwrite`/cancelar.
+  `samePath` + cópia vai direto para nome único; `samePath` + mover é no-op
+  com aviso; pasta dentro de si é bloqueada por caminho normalizado
+  (`posix` no remoto, plataforma no local).
+- Menu de contexto do arquivo (`_FileContextMenu` em `files_drawer.dart`):
+  aberto por `InkWell.onSecondaryTapUp` em `_FileTile` e `_FileListRow`,
+  posicionado nas coordenadas globais, com `Esc` para cancelar.
+- Local ↔ SSH é bloqueado comparando `item.remote` com o `remote` do
+  explorador; em SSH o `cp`/`mv` executa no host da sessão atual.
+- Testes: `clipboard_store_test.dart`, `file_transfer_test.dart` e
+  `clipboard_drawer_test.dart`; `files_drawer_test.dart` verifica o botão Colar
+  abrindo o drawer.
+
+## 8. Qualidade, testes e acessibilidade
 
 ### TD-25 — Estratégia de testes
-- `flutter_test`; 49 testes ao final desta documentação; `flutter analyze` sem
+- `flutter_test`; 58 testes ao final desta documentação; `flutter analyze` sem
   avisos.
 - Seams de injeção usados:
   - `SettingsStore(filePath:)`, `FavoritesStore(filePath:)`,
@@ -419,7 +456,8 @@ build. Cada item tem um identificador `TD-xx`.
 - `pty_smoke_test.dart` é opt-in (integração real de pty); não roda por padrão.
 - Testes cobrem stores, temas, CLI, drawers, visualizadores (incluindo
   extensões de vídeo e limitação remota), Docker (drawer, serviços, edição e
-  estado vazio) e workspace.
+  estado vazio), área de transferência (store, transferências locais e drawer)
+  e workspace.
 
 ### TD-26 — Acessibilidade e UX técnica
 - Separador do breadcrumb `›` dentro de `ExcludeSemantics` (decorativo).
@@ -452,7 +490,7 @@ build. Cada item tem um identificador `TD-xx`.
 
 ---
 
-## 8. Decisões técnicas revertidas / armadilhas conhecidas
+## 9. Decisões técnicas revertidas / armadilhas conhecidas
 
 - **Grouped buttons no breadcrumb:** implementado e revertido; não reaplicar sem
   pedido.

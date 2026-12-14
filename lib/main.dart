@@ -11,6 +11,7 @@ import 'package:path/path.dart' as p;
 import 'package:xterm3/xterm.dart' as xterm;
 
 import 'cli.dart';
+import 'clipboard_store.dart';
 import 'docker_drawer.dart';
 import 'font_store.dart';
 import 'interface_theme.dart';
@@ -172,6 +173,7 @@ class _TerminalPageState extends State<TerminalPage> {
   final FocusNode _gitOverlayFocus = FocusNode(debugLabel: 'git-overlay');
   final FocusNode _dockerOverlayFocus = FocusNode(debugLabel: 'docker-overlay');
   final ScriptStore _store = ScriptStore();
+  final ClipboardStore _clipboard = ClipboardStore();
   final List<_TerminalTab> _tabs = [];
 
   int _activeTab = 0;
@@ -314,6 +316,7 @@ class _TerminalPageState extends State<TerminalPage> {
     _drawerFocus.dispose();
     _gitOverlayFocus.dispose();
     _dockerOverlayFocus.dispose();
+    _clipboard.dispose();
     _clearSearchHighlights();
     _viewController.dispose();
     super.dispose();
@@ -916,6 +919,7 @@ class _TerminalPageState extends State<TerminalPage> {
                               onClose: () => _setView(WorkspaceView.terminal),
                               onOpenGit: _openGitOverlay,
                               onOpenDocker: _openDockerOverlay,
+                              clipboard: _clipboard,
                               filesSettings: _settings.files,
                               onFilesSettingsChanged: _applyFilesSettings,
                             ),

@@ -27,7 +27,8 @@ Atualizado em: 2026-12-14.
 - Terminal e explorador de arquivos são duas visualizações do mesmo workspace.
   A alternância é exclusiva e acontece ao clicar na aba ativa.
 - Mini apps: **GitGUI**, **Docker Compose**, **Automações** (scripts) e
-  **Opções**; visualizadores de **Markdown**, **código**, **imagens** e **vídeo**.
+  **Opções**; visualizadores de **Markdown**, **código**, **imagens** e **vídeo**;
+  e área de transferência interna para copiar/mover arquivos.
 - Configuração e dados do usuário em `~/.config/termup/`:
   - `settings.json` — terminal, tema da interface e preferências do explorador;
   - `favorites.json` — favoritos do explorador;
@@ -58,6 +59,9 @@ Atualizado em: 2026-12-14.
 | `lib/code_viewer_drawer.dart` | Visualizador de código (`re_editor` + `re_highlight`). |
 | `lib/image_drawer.dart` | Visualizador de imagens com lista vertical e carregamento preguiçoso. |
 | `lib/video_drawer.dart` | Visualizador de vídeo full width com `mpv_kit_video` (libmpv). |
+| `lib/clipboard_store.dart` | Modelo e store em memória da área de transferência de arquivos (copiar/mover, até 20 itens). |
+| `lib/clipboard_drawer.dart` | Drawer da área de transferência: cola itens no diretório atual e resolve conflitos. |
+| `lib/file_transfer.dart` | Operações de cópia/movimentação local (`dart:io`) e remota (shell). |
 | `lib/native_locale.dart` | Força `LC_NUMERIC=C` via FFI (requisito de criação do libmpv). |
 | `lib/git_drawer.dart` | GitGUI: branches, stage, commit, push/pull, detalhes da branch. |
 | `lib/docker_drawer.dart` | Docker Compose: descoberta do arquivo, serviços, estados, execução e edição via YAML. |

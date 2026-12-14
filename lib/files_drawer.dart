@@ -3,9 +3,12 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 
+import 'clipboard_drawer.dart';
+import 'clipboard_store.dart';
 import 'code_viewer_drawer.dart';
 import 'favorites_store.dart';
 import 'image_drawer.dart';
@@ -30,6 +33,7 @@ class FilesDrawer extends StatefulWidget {
     this.onOpenGit,
     this.onOpenDocker,
     this.favoritesStore,
+    this.clipboard,
     this.filesSettings = const FilesSettings(),
     this.onFilesSettingsChanged,
   });
@@ -42,6 +46,7 @@ class FilesDrawer extends StatefulWidget {
   final ValueChanged<String>? onOpenGit;
   final ValueChanged<String>? onOpenDocker;
   final FavoritesStore? favoritesStore;
+  final ClipboardStore? clipboard;
   final FilesSettings filesSettings;
   final ValueChanged<FilesSettings>? onFilesSettingsChanged;
 
@@ -60,6 +65,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
   final ScrollController _gridScroll = ScrollController();
   late final FavoritesStore _favoritesStore =
       widget.favoritesStore ?? FavoritesStore();
+  late final ClipboardStore _clipboard = widget.clipboard ?? ClipboardStore();
   List<_Volume> _volumes = const [];
   List<FavoriteEntry> _favorites = const [];
   String _activeHome = defaultHomeDirectory();
@@ -662,6 +668,115 @@ class _FilesDrawerState extends State<FilesDrawer> {
     );
   }
 
+  Future<void> _openClipboard() async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Área de transferência',
+      barrierColor: context.appColors.scrim,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => ClipboardDrawer(
+        controller: widget.controller,
+        directory: _path,
+        remote: _remote,
+        store: _clipboard,
+        onChanged: () {
+          if (mounted) unawaited(_load());
+        },
+      ),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+  }
+
+  void _addToClipboard(_FileEntry entry, ClipboardOperation operation) {
+    _clipboard.add(
+      ClipboardItem(
+        name: entry.name,
+        path: entry.path,
+        isDirectory: entry.isDirectory,
+        operation: operation,
+        remote: _remote,
+      ),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          operation == ClipboardOperation.copy
+              ? '${entry.name} adicionado à área de transferência (copiar).'
+              : '${entry.name} adicionado à área de transferência (mover).',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _showFileMenu(_FileEntry entry, Offset globalPosition) async {
+    const menuWidth = 220.0;
+    const menuHeight = 3 * 44.0 + 1 + 16;
+    final media = MediaQuery.sizeOf(context);
+    final left = math.max(
+      Space.gap,
+      math.min(globalPosition.dx, media.width - menuWidth - Space.gap),
+    );
+    final top = math.max(
+      Space.gap,
+      math.min(globalPosition.dy, media.height - menuHeight - Space.gap),
+    );
+    final action = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Ações do arquivo',
+      barrierColor: Colors.transparent,
+      transitionDuration: Duration.zero,
+      pageBuilder: (dialogContext, _, _) {
+        return Focus(
+          autofocus: true,
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              Navigator.of(dialogContext).pop();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                child: _FileContextMenu(
+                  onAction: (value) => Navigator.of(dialogContext).pop(value),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      transitionBuilder: (_, _, _, child) => child,
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'copy':
+        _addToClipboard(entry, ClipboardOperation.copy);
+      case 'move':
+        _addToClipboard(entry, ClipboardOperation.move);
+      case 'details':
+        unawaited(_showDetails(entry));
+    }
+  }
+
   Future<void> _showCreateDialog() async {
     final request = await showDialog<_CreateRequest>(
       context: context,
@@ -975,6 +1090,11 @@ class _FilesDrawerState extends State<FilesDrawer> {
                   onTap: _showCreateDialog,
                 ),
                 _FilesGroupedActionButton(
+                  icon: Icons.content_paste_rounded,
+                  tooltip: 'Colar',
+                  onTap: _openClipboard,
+                ),
+                _FilesGroupedActionButton(
                   icon: _isCurrentFavorite
                       ? Icons.star_rounded
                       : Icons.star_outline_rounded,
@@ -1110,6 +1230,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
               entry: entry,
               onTap: _entryTap(entry),
               onDoubleTap: _entryDoubleTap(entry),
+              onSecondaryTap: (position) => _showFileMenu(entry, position),
             );
           },
         );
@@ -1133,6 +1254,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
                 entry: entry,
                 onTap: _entryTap(entry),
                 onDoubleTap: _entryDoubleTap(entry),
+                onSecondaryTap: (position) => _showFileMenu(entry, position),
               );
             },
           ),
@@ -2163,16 +2285,103 @@ String _formatModified(DateTime? value) {
       '${two(local.hour)}:${two(local.minute)}';
 }
 
+class _FileContextMenu extends StatelessWidget {
+  const _FileContextMenu({required this.onAction});
+
+  final ValueChanged<String> onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.appColors.surface,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: Container(
+        width: 220,
+        padding: const EdgeInsets.symmetric(vertical: Space.gap),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _FileMenuAction(
+              icon: Icons.content_copy_rounded,
+              label: 'COPIAR',
+              onTap: () => onAction('copy'),
+            ),
+            _FileMenuAction(
+              icon: Icons.drive_file_move_rounded,
+              label: 'MOVER',
+              onTap: () => onAction('move'),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            _FileMenuAction(
+              icon: Icons.info_outline_rounded,
+              label: 'PROPRIEDADES',
+              onTap: () => onAction('details'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FileMenuAction extends StatelessWidget {
+  const _FileMenuAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: SizedBox(
+        height: 44,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+          child: Row(
+            children: [
+              Icon(icon, size: IconSize.base, color: context.appColors.muted),
+              const SizedBox(width: Space.gap),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: context.appColors.text,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FileListRow extends StatelessWidget {
   const _FileListRow({
     required this.entry,
     required this.onTap,
     this.onDoubleTap,
+    this.onSecondaryTap,
   });
 
   final _FileEntry entry;
   final VoidCallback onTap;
   final VoidCallback? onDoubleTap;
+  final ValueChanged<Offset>? onSecondaryTap;
 
   @override
   Widget build(BuildContext context) {
@@ -2180,6 +2389,9 @@ class _FileListRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       onDoubleTap: onDoubleTap,
+      onSecondaryTapUp: onSecondaryTap == null
+          ? null
+          : (details) => onSecondaryTap!(details.globalPosition),
       mouseCursor: SystemMouseCursors.click,
       hoverColor: context.appColors.hover,
       child: Container(
@@ -2234,17 +2446,26 @@ class _FileListRow extends StatelessWidget {
 }
 
 class _FileTile extends StatelessWidget {
-  const _FileTile({required this.entry, required this.onTap, this.onDoubleTap});
+  const _FileTile({
+    required this.entry,
+    required this.onTap,
+    this.onDoubleTap,
+    this.onSecondaryTap,
+  });
 
   final _FileEntry entry;
   final VoidCallback onTap;
   final VoidCallback? onDoubleTap;
+  final ValueChanged<Offset>? onSecondaryTap;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
       onDoubleTap: onDoubleTap,
+      onSecondaryTapUp: onSecondaryTap == null
+          ? null
+          : (details) => onSecondaryTap!(details.globalPosition),
       mouseCursor: SystemMouseCursors.click,
       borderRadius: BorderRadius.circular(Corner.radius),
       hoverColor: context.appColors.hover,

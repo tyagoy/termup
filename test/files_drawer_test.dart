@@ -133,5 +133,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(navigatedPath, p.join(directory.path, 'src'));
+
+    await tester.tap(find.byTooltip('Colar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Área de transferência'), findsOneWidget);
+    expect(find.text('A área de transferência está vazia.'), findsOneWidget);
   });
 }
