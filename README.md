@@ -240,8 +240,9 @@ Cada aba tem um **workspace** próprio. O estado interno do workspace (diretóri
 atual e modo de exibição) é a fonte da verdade; o terminal e o explorador são
 duas visualizações desse estado.
 
-- A alternância exclusiva entre **Terminal** e **Explorador** fica na barra de
-  abas (dois botões à direita). Cada aba guarda seu próprio modo.
+- Clicar na **aba ativa** alterna exclusivamente entre **Terminal** e
+  **Explorador**; clicar em outra aba seleciona aquela aba. O ícone na aba indica
+  o modo atual e cada aba guarda o seu.
 - Navegar pelo explorador atualiza o diretório do workspace e envia `cd` ao
   shell da aba; `cd` feito no terminal também atualiza o explorador.
 - O título da aba e o título da janela acompanham o diretório do workspace.
@@ -263,8 +264,7 @@ No modo **Explorador**:
   próprios; os demais abrem **Propriedades**.
 - Duplo clique em pastas, Markdown, código ou imagens abre **Propriedades**.
 - A barra inferior tem **Adicionar** (diretório, arquivo ou link simbólico),
-  **Aplicar no shell** (`cd` na pasta atual), **Favoritos** e **Exibição**, além
-  dos botões **GitGUI** e **Docker Compose**.
+  **Favoritos** e **Exibição**, além dos botões **GitGUI** e **Docker Compose**.
 - O botão de fechar no breadcrumb ou `Esc` volta ao modo terminal.
 
 ### Favoritos
@@ -442,7 +442,8 @@ Clique com o **botão direito** no terminal para abrir o menu:
   do buffer que correspondem ficam destacadas com a cor escolhida. O padrão e a
   cor ficam na memória para a próxima busca; aplicar vazio remove o destaque e
   novos dados que chegam ao buffer recebem o destaque automaticamente;
-- **AUTOMAÇÕES** / **ARQUIVOS**: abrem os drawers;
+- **AUTOMAÇÕES**: abre o drawer de automações;
+- **GITGUI** / **DOCKER**: abrem os drawers sobre o workspace atual;
 - **REINICIAR**: reinicia o shell ativo;
 - **TERMINAL**: cria uma nova aba/shell;
 - **OPÇÕES**: abre o drawer de configurações;

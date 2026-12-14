@@ -340,6 +340,17 @@ class _TerminalPageState extends State<TerminalPage> {
     }
   }
 
+  void _onTabTapped(int index) {
+    if (index == _activeTab) {
+      final next = _activeWorkspace.view == WorkspaceView.terminal
+          ? WorkspaceView.explorer
+          : WorkspaceView.terminal;
+      _setView(next);
+      return;
+    }
+    _selectTab(index);
+  }
+
   void _selectTab(int index) {
     if (index == _activeTab) return;
     setState(() => _activeTab = index);
@@ -577,7 +588,7 @@ class _TerminalPageState extends State<TerminalPage> {
     final hasSelection = selection != null;
 
     const menuWidth = 240.0;
-    const menuHeight = 12 * 48.0 + 2 + 16;
+    const menuHeight = 11 * 48.0 + 2 + 16;
     final media = MediaQuery.sizeOf(context);
     final left = math.max(
       Space.gap,
@@ -661,8 +672,6 @@ class _TerminalPageState extends State<TerminalPage> {
         if (mounted) _terminalFocus.requestFocus();
       case 'scripts':
         _toggleToolDrawer(_DrawerKind.scripts);
-      case 'files':
-        _setView(WorkspaceView.explorer);
       case 'git':
         _toggleGitOverlay();
       case 'docker':
@@ -764,10 +773,6 @@ class _TerminalPageState extends State<TerminalPage> {
     _searchHighlights.clear();
   }
 
-  void _applyPathToShell(String path) {
-    _controller.changeDirectory(path);
-  }
-
   void _runScript(ScriptEntry script) {
     unawaited(_runScriptInContext(script));
   }
@@ -835,9 +840,7 @@ class _TerminalPageState extends State<TerminalPage> {
               _TabBar(
                 tabs: _tabs,
                 activeIndex: _activeTab,
-                view: tab.view,
-                onSelect: _selectTab,
-                onViewChanged: _setView,
+                onSelect: _onTabTapped,
               ),
               Expanded(
                 child: LayoutBuilder(
@@ -909,7 +912,6 @@ class _TerminalPageState extends State<TerminalPage> {
                               path: tab.directory,
                               visible: true,
                               onNavigate: _navigateWorkspace,
-                              onApplyPath: _applyPathToShell,
                               onClose: () => _setView(WorkspaceView.terminal),
                               onOpenGit: _openGitOverlay,
                               onOpenDocker: _openDockerOverlay,
@@ -1076,16 +1078,12 @@ class _TabBar extends StatelessWidget {
   const _TabBar({
     required this.tabs,
     required this.activeIndex,
-    required this.view,
     required this.onSelect,
-    required this.onViewChanged,
   });
 
   final List<_TerminalTab> tabs;
   final int activeIndex;
-  final WorkspaceView view;
   final ValueChanged<int> onSelect;
-  final ValueChanged<WorkspaceView> onViewChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1097,97 +1095,19 @@ class _TabBar extends StatelessWidget {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: context.appColors.line)),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < tabs.length; i++) ...[
-                      _TabChip(
-                        path: tabs[i].directory,
-                        active: i == activeIndex,
-                        onTap: () => onSelect(i),
-                      ),
-                    ],
-                  ],
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < tabs.length; i++) ...[
+                _TabChip(
+                  path: tabs[i].directory,
+                  view: tabs[i].view,
+                  active: i == activeIndex,
+                  onTap: () => onSelect(i),
                 ),
-              ),
-            ),
-            _WorkspaceToggle(view: view, onChanged: onViewChanged),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WorkspaceToggle extends StatelessWidget {
-  const _WorkspaceToggle({required this.view, required this.onChanged});
-
-  final WorkspaceView view;
-  final ValueChanged<WorkspaceView> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: context.appColors.line)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _WorkspaceModeButton(
-            icon: Icons.terminal_rounded,
-            tooltip: 'Terminal',
-            selected: view == WorkspaceView.terminal,
-            onTap: () => onChanged(WorkspaceView.terminal),
-          ),
-          _WorkspaceModeButton(
-            icon: Icons.folder_outlined,
-            tooltip: 'Explorador de arquivos',
-            selected: view == WorkspaceView.explorer,
-            onTap: () => onChanged(WorkspaceView.explorer),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WorkspaceModeButton extends StatelessWidget {
-  const _WorkspaceModeButton({
-    required this.icon,
-    required this.tooltip,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        mouseCursor: SystemMouseCursors.click,
-        hoverColor: context.appColors.tabHover,
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          color: selected ? context.appColors.tabHover : Colors.transparent,
-          child: Icon(
-            icon,
-            size: IconSize.base,
-            color: selected
-                ? context.appColors.accent
-                : context.appColors.muted,
+              ],
+            ],
           ),
         ),
       ),
@@ -1198,11 +1118,13 @@ class _WorkspaceModeButton extends StatelessWidget {
 class _TabChip extends StatefulWidget {
   const _TabChip({
     required this.path,
+    required this.view,
     required this.active,
     required this.onTap,
   });
 
   final String path;
+  final WorkspaceView view;
   final bool active;
   final VoidCallback onTap;
 
@@ -1243,10 +1165,22 @@ class _TabChipState extends State<_TabChip> {
     final labelWidth = painter.width;
     painter.dispose();
 
-    final tabWidth = math.max(minWidth, labelWidth + Space.gap * 2);
+    const iconSize = 18.0;
+    const iconGap = 6.0;
+    final icon = widget.view == WorkspaceView.terminal
+        ? Icons.terminal_rounded
+        : Icons.folder_outlined;
+    final mode = widget.view == WorkspaceView.terminal
+        ? 'Terminal'
+        : 'Explorador de arquivos';
+    final hint = active ? ' · clique para alternar' : '';
+    final tabWidth = math.max(
+      minWidth,
+      labelWidth + iconSize + iconGap + Space.gap * 2,
+    );
 
     return Tooltip(
-      message: widget.path,
+      message: '${widget.path}\n$mode$hint',
       waitDuration: const Duration(milliseconds: 500),
       child: SizedBox(
         width: tabWidth,
@@ -1263,19 +1197,32 @@ class _TabChipState extends State<_TabChip> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.gap),
                   child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: maxLabelWidth,
-                      ),
-                      child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 120),
-                        style: style,
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icon,
+                          size: iconSize,
+                          color: active
+                              ? context.appColors.accent
+                              : context.appColors.muted,
                         ),
-                      ),
+                        const SizedBox(width: iconGap),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: maxLabelWidth,
+                          ),
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 120),
+                            style: style,
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -1349,11 +1296,6 @@ class _TerminalMenu extends StatelessWidget {
               icon: Icons.bolt_rounded,
               label: 'AUTOMAÇÕES',
               onTap: () => onAction('scripts'),
-            ),
-            _MenuAction(
-              icon: Icons.folder_outlined,
-              label: 'ARQUIVOS',
-              onTap: () => onAction('files'),
             ),
             _MenuAction(
               svgAsset: 'assets/icons/git-scm.svg',

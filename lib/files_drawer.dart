@@ -25,7 +25,6 @@ class FilesDrawer extends StatefulWidget {
     required this.path,
     required this.visible,
     required this.onNavigate,
-    required this.onApplyPath,
     required this.onClose,
     this.onOpenGit,
     this.onOpenDocker,
@@ -38,7 +37,6 @@ class FilesDrawer extends StatefulWidget {
   final String path;
   final bool visible;
   final ValueChanged<String> onNavigate;
-  final ValueChanged<String> onApplyPath;
   final VoidCallback onClose;
   final ValueChanged<String>? onOpenGit;
   final ValueChanged<String>? onOpenDocker;
@@ -949,11 +947,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
                   icon: Icons.add_rounded,
                   tooltip: 'Adicionar',
                   onTap: _showCreateDialog,
-                ),
-                _FilesGroupedActionButton(
-                  icon: Icons.location_on_rounded,
-                  tooltip: 'Aplicar no shell\n$_path',
-                  onTap: () => widget.onApplyPath(_path),
                 ),
                 _FilesGroupedActionButton(
                   icon: _isCurrentFavorite

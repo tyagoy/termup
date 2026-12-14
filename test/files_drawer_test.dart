@@ -44,7 +44,6 @@ void main() {
             path: directory.path,
             visible: true,
             onNavigate: (path) => navigatedPath = path,
-            onApplyPath: (_) {},
             onClose: () {},
             onOpenGit: (path) => gitPath = path,
             onOpenDocker: (path) => dockerPath = path,
