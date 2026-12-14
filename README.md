@@ -2,13 +2,17 @@
 
 Emulador de terminal minimalista para Flutter Desktop (Linux, Windows e macOS),
 com abas de shells independentes, menu de contexto no terminal e drawers para
-automações e arquivos.
+automações, arquivos, Git e Docker Compose.
 
 - Emulação VT100/ANSI com [`xterm3`](https://pub.dev/packages/xterm3)
   (`TerminalView`).
 - Shell real via [`flutter_pty`](https://pub.dev/packages/flutter_pty), com
   `onResize` ligado ao pty (o terminal acompanha o tamanho da janela).
-- Catálogo persistido em JSON, com criação, edição e exclusão.
+- Catálogo de automações persistido em JSON, com criação, edição e exclusão.
+- Drawer de arquivos com volumes, favoritos, breadcrumb, layouts de grade/lista
+  e visualizadores de Markdown, código e imagens.
+- **Gitools** para branches, stage, commit, push e pull.
+- **Docker Compose** para listar, executar, parar e editar serviços.
 
 ## Download
 
@@ -88,7 +92,14 @@ lib/
   terminal_controller.dart# pty + Terminal, shells, PWD, montagem dos comandos
   script_store.dart       # catálogo CRUD persistido em scripts.json
   script_drawer.dart      # drawer de scripts, formulários e lista
-  files_drawer.dart       # drawer de arquivos (navegação de pastas)
+  files_drawer.dart       # drawer de arquivos (volumes, favoritos, layouts)
+  favorites_store.dart    # favoritos persistidos em favorites.json
+  file_content.dart       # leitura/escrita local e via shell (texto/binário)
+  markdown_drawer.dart    # visualizador Markdown
+  code_viewer_drawer.dart # visualizador de código com syntax highlighting
+  image_drawer.dart       # visualizador de imagens com carregamento preguiçoso
+  git_drawer.dart         # Gitools (branches, stage, commit, push/pull)
+  docker_drawer.dart      # Docker Compose (serviços, execução e edição)
   search_dialog.dart      # modal de pesquisa com expressão regular
   settings_store.dart     # configurações persistidas em settings.json
   settings_drawer.dart    # drawer Opções (Interface, Terminal, Integração)
@@ -96,6 +107,7 @@ lib/
   terminal_themes.dart    # presets de cores do terminal
   cli.dart                # pastas iniciais recebidas pela linha de comando
 assets/themes/            # temas predefinidos Escuro e Claro (JSON)
+assets/icons/             # ícones vetoriais (Git e Docker)
 assets/fonts/             # fontes de terminal embutidas + licenças OFL
 linux/nautilus-python/termup.py # extensão "Abrir no TermUp" do Nautilus
 tool/install_linux.sh     # instala bundle, ícone, .desktop e extensão
@@ -106,6 +118,13 @@ test/
   settings_store_test.dart# persistência e normalização das configurações
   interface_theme_test.dart # leitura e validação dos temas JSON
   cli_test.dart           # leitura dos caminhos passados ao app
+  favorites_store_test.dart # persistência e semeadura dos favoritos
+  files_drawer_test.dart  # sidebar, layouts, favoritos e ações do drawer
+  markdown_drawer_test.dart
+  code_viewer_drawer_test.dart
+  image_drawer_test.dart  # modo único e lista com carregamento preguiçoso
+  docker_drawer_test.dart # serviços, estados e edição do Compose
+  git_path_test.dart
   pty_smoke_test.dart     # integração real (opt-in, veja abaixo)
 ```
 
@@ -213,18 +232,64 @@ temporário.
 
 ## Drawer de arquivos
 
-A opção **ARQUIVOS** do menu de contexto abre um segundo drawer no mesmo padrão
-visual. Ele começa na pasta atual do shell ativo e lista diretórios e arquivos
-(pastas primeiro).
+A opção **ARQUIVOS** abre um drawer em tela cheia, começando na pasta atual do
+shell ativo (local ou SSH).
 
-- clicar em uma pasta abre a pasta e recarrega a lista;
-- a seta para cima sobe um nível;
-- arquivos são exibidos apenas para consulta, sem abrir;
-- o botão **⋯** no fim de cada linha abre **Propriedades**, com metadados,
-  renomear, permissões POSIX (ler/escrever/executar por dono, grupo e outros),
-  salvar alterações e excluir o item;
-- clicar no **caminho** aplica um `cd` no shell ativo para ir até a pasta atual;
-- navegar no drawer (pastas/seta) não altera o shell até você clicar no caminho.
+- **Barra lateral** com **Favoritos** (acima) e **Volumes**: clicar navega para
+  a pasta/volume. Favoritos comuns são semeados e a lista é persistida.
+- **Breadcrumb** no topo do painel direito, com segmentos clicáveis e ícone para
+  a raiz.
+- Visualizações **Grade** e **Lista** (ícone, nome e data de modificação),
+  escolhidas no botão **Exibição** (olho), junto com mostrar/ocultar arquivos
+  ocultos. As preferências ficam em `settings.json`.
+- Clique abre pastas; arquivos Markdown, de código e imagens abrem nos drawers
+  próprios; os demais abrem **Propriedades**.
+- Duplo clique em pastas, Markdown, código ou imagens abre **Propriedades**.
+- A barra inferior tem **Adicionar** (diretório, arquivo ou link simbólico),
+  **Aplicar no shell** (`cd` na pasta atual), **Favoritos** e **Exibição**, além
+  dos botões **Gitools** e **Docker Compose**.
+- Navegar no drawer não altera o shell até usar **Aplicar no shell**.
+
+### Favoritos
+
+O botão **Favoritos** abre um modal com **Nome**, **Caminho** e a opção
+**Pasta atual como favorita**. O ícone de estrela indica se a pasta atual já está
+salva. Os favoritos ficam em:
+
+```
+~/.config/termup/favorites.json
+```
+
+### Visualizadores
+
+- **Markdown** (`flutter_markdown_plus`), em drawer de até 1080 px.
+- **Código** (`re_editor` + `re_highlight`), em drawer de até 1280 px.
+- **Imagens** (PNG, JPG/JPEG, GIF, WebP, BMP), em modo **imagem única** ou
+  **lista vertical**. Na lista, apenas a imagem central e as vizinhas ficam
+  decodificadas; as demais são descarregadas do cache para limitar a memória.
+
+### Gitools
+
+O botão **Gitools** abre um drawer sobre o de arquivos, usando a pasta atual. Ele
+tem abas de **branches** e **stage**, criação/commit, push/pull com escolha de
+remote e argumentos, além do drawer de detalhes da branch.
+
+### Docker Compose
+
+O botão **Docker** (ao lado do Gitools) procura um arquivo Compose na pasta atual
+(`compose.yaml/yml`, `docker-compose.yaml/yml` e variantes) e abre um drawer sobre
+o de arquivos.
+
+- Lista os serviços do `services:` com imagem e estado (**Rodando**, **Parado**,
+  etc.), consultado via `docker compose ps`.
+- Checkboxes selecionam serviços; as ações executam ou param os selecionados e há
+  **Derrubar** (`docker compose down`) com confirmação.
+- **Atualizar** recarrega o Compose e os estados.
+- Clicar em um serviço abre um drawer de edição com **Imagem**, **Nome do
+  container**, **Comando**, **Reinício**, **Portas**, **Ambiente** e **Volumes**.
+  Ao salvar, apenas os campos alterados são aplicados ao YAML, preservando o
+  restante do arquivo (via `yaml_edit`).
+- Funciona local e em SSH.
 
 ### Sessões SSH
 
