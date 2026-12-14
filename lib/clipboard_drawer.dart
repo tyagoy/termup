@@ -282,16 +282,6 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
               ),
             ),
             _ClipboardIconButton(
-              icon: Icons.delete_sweep_rounded,
-              tooltip: 'Limpar área de transferência',
-              onTap: _busy || widget.store.items.isEmpty
-                  ? null
-                  : () {
-                      widget.store.clear();
-                      setState(() => _feedback = null);
-                    },
-            ),
-            _ClipboardIconButton(
               icon: Icons.close_rounded,
               tooltip: 'Fechar',
               onTap: () => Navigator.of(context).pop(),
@@ -313,34 +303,19 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: context.appColors.line)),
         ),
-        child: Row(
-          children: [
-            Text(
-              widget.remote ? 'Destino (SSH)' : 'Destino',
-              style: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w600,
-                color: context.appColors.muted,
-              ),
+        child: Tooltip(
+          message: widget.directory,
+          waitDuration: const Duration(milliseconds: 500),
+          child: Text(
+            widget.directory,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: Type.base,
+              fontFamily: Palette.mono,
+              color: context.appColors.text,
             ),
-            const SizedBox(width: Space.gap),
-            Expanded(
-              child: Tooltip(
-                message: widget.directory,
-                waitDuration: const Duration(milliseconds: 500),
-                child: Text(
-                  widget.directory,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    fontFamily: Palette.mono,
-                    color: context.appColors.text,
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -492,7 +467,7 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
   }
 }
 
-class _ClipboardIconButton extends StatelessWidget {
+class _ClipboardIconButton extends StatefulWidget {
   const _ClipboardIconButton({
     required this.icon,
     required this.tooltip,
@@ -504,24 +479,39 @@ class _ClipboardIconButton extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
+  State<_ClipboardIconButton> createState() => _ClipboardIconButtonState();
+}
+
+class _ClipboardIconButtonState extends State<_ClipboardIconButton> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null;
+    final enabled = widget.onTap != null;
+    final active = enabled && _hover;
     return Tooltip(
-      message: tooltip,
+      message: widget.tooltip,
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
+        onHover: enabled ? (value) => setState(() => _hover = value) : null,
         mouseCursor: enabled
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
         borderRadius: BorderRadius.circular(Corner.radius),
-        hoverColor: context.appColors.hover,
-        child: Padding(
+        hoverColor: Colors.transparent,
+        child: Container(
           padding: const EdgeInsets.all(Space.gap),
+          decoration: active
+              ? BoxDecoration(
+                  color: context.appColors.line,
+                  borderRadius: BorderRadius.circular(Corner.radius),
+                )
+              : null,
           child: Icon(
-            icon,
+            widget.icon,
             size: IconSize.base,
             color: enabled
-                ? context.appColors.muted
+                ? (active ? context.appColors.text : context.appColors.muted)
                 : context.appColors.muted.withValues(alpha: 0.35),
           ),
         ),

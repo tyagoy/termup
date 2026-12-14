@@ -75,6 +75,8 @@ void main() {
     );
 
     expect(find.text('Área de transferência'), findsOneWidget);
+    expect(find.text('Destino'), findsNothing);
+    expect(find.byTooltip('Limpar área de transferência'), findsNothing);
     expect(find.text('a.txt'), findsOneWidget);
     expect(find.text('Copiar'), findsOneWidget);
 

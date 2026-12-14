@@ -419,15 +419,16 @@ Itens atuais (2 divisórias, 10 ações):
 ### BR-37 — Clipboard de arquivos com operação por item
 - **Decisão:** o botão **Colar** na barra de ações do explorador abre o drawer
   **Área de transferência** (à direita, até 720 px), mostrando o diretório de
-  destino atual e uma **lista finita** (máximo 20 itens, em memória,
-  compartilhada entre abas).
+  destino atual (barra de caminho sem rótulo) e uma **lista finita** (máximo 20
+  itens, em memória, compartilhada entre abas).
 - **Adição de itens:** clique com o botão direito em um arquivo/pasta abre o
   menu com **COPIAR**, **MOVER** e **PROPRIEDADES**. O item entra no topo da
   lista com o modo escolhido; readicionar o mesmo caminho atualiza o modo e o
   move para o topo; acima de 20 itens os mais antigos são descartados.
 - **Execução:** clicar em um item copia ou move para o diretório atual conforme
   o modo. Cópia mantém o item na lista; movimentação bem-sucedida remove o
-  item. Há botão de remover por item e **Limpar** no cabeçalho.
+  item. Há botão de remover por item com efeito hover (o botão de limpar tudo
+  foi removido).
 - **Conflitos:** nunca sobrescreve silenciosamente. Se o destino existir, um
   diálogo oferece **CANCELAR**, **MANTER AMBOS** (`arquivo (1).ext` ou
   `pasta (1)`) e **SUBSTITUIR**. Copiar para a mesma pasta gera automaticamente
@@ -459,3 +460,5 @@ Itens atuais (2 divisórias, 10 ações):
 | Botão “Pesquisar novamente” no Docker sem Compose | Removido (só mensagem) |
 | Barra de caminho no drawer Docker Compose | Removida |
 | Modal Adicionar com 720 px | Revertido para 480 px; 720 px é do drawer de edição de serviço |
+| Botão Limpar no cabeçalho da área de transferência | Removido; remoção é por item |
+| Rótulo “Destino” na barra de caminho da área de transferência | Removido; mostra apenas o caminho |
