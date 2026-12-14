@@ -593,7 +593,7 @@ class _GitDrawerState extends State<GitDrawer> {
             ),
             const SizedBox(width: Space.gap),
             Text(
-              'Gitools',
+              'GitGUI',
               style: TextStyle(
                 fontSize: Type.base,
                 fontWeight: FontWeight.w600,

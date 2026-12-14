@@ -74,7 +74,7 @@ void main() {
     expect(find.text(name), findsOneWidget);
     expect(find.text('.hidden'), findsNothing);
 
-    await tester.tap(find.byTooltip('Abrir Gitools'));
+    await tester.tap(find.byTooltip('Abrir GitGUI'));
     await tester.pump();
     expect(gitPath, directory.path);
 

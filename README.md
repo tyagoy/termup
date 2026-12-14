@@ -11,7 +11,7 @@ automações, arquivos, Git e Docker Compose.
 - Catálogo de automações persistido em JSON, com criação, edição e exclusão.
 - Drawer de arquivos com volumes, favoritos, breadcrumb, layouts de grade/lista
   e visualizadores de Markdown, código e imagens.
-- **Gitools** para branches, stage, commit, push e pull.
+- **GitGUI** para branches, stage, commit, push e pull.
 - **Docker Compose** para listar, executar, parar e editar serviços.
 
 ## Download
@@ -98,7 +98,7 @@ lib/
   markdown_drawer.dart    # visualizador Markdown
   code_viewer_drawer.dart # visualizador de código com syntax highlighting
   image_drawer.dart       # visualizador de imagens com carregamento preguiçoso
-  git_drawer.dart         # Gitools (branches, stage, commit, push/pull)
+  git_drawer.dart         # GitGUI (branches, stage, commit, push/pull)
   docker_drawer.dart      # Docker Compose (serviços, execução e edição)
   search_dialog.dart      # modal de pesquisa com expressão regular
   settings_store.dart     # configurações persistidas em settings.json
@@ -247,7 +247,7 @@ shell ativo (local ou SSH).
 - Duplo clique em pastas, Markdown, código ou imagens abre **Propriedades**.
 - A barra inferior tem **Adicionar** (diretório, arquivo ou link simbólico),
   **Aplicar no shell** (`cd` na pasta atual), **Favoritos** e **Exibição**, além
-  dos botões **Gitools** e **Docker Compose**.
+  dos botões **GitGUI** e **Docker Compose**.
 - Navegar no drawer não altera o shell até usar **Aplicar no shell**.
 
 ### Favoritos
@@ -268,15 +268,15 @@ salva. Os favoritos ficam em:
   **lista vertical**. Na lista, apenas a imagem central e as vizinhas ficam
   decodificadas; as demais são descarregadas do cache para limitar a memória.
 
-### Gitools
+### GitGUI
 
-O botão **Gitools** abre um drawer sobre o de arquivos, usando a pasta atual. Ele
+O botão **GitGUI** abre um drawer sobre o de arquivos, usando a pasta atual. Ele
 tem abas de **branches** e **stage**, criação/commit, push/pull com escolha de
 remote e argumentos, além do drawer de detalhes da branch.
 
 ### Docker Compose
 
-O botão **Docker** (ao lado do Gitools) procura um arquivo Compose na pasta atual
+O botão **Docker** (ao lado do GitGUI) procura um arquivo Compose na pasta atual
 (`compose.yaml/yml`, `docker-compose.yaml/yml` e variantes) e abre um drawer sobre
 o de arquivos.
 

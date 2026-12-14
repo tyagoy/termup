@@ -1112,7 +1112,7 @@ class _TerminalMenu extends StatelessWidget {
             ),
             _MenuAction(
               svgAsset: 'assets/icons/git-scm.svg',
-              label: 'GITOOLS',
+              label: 'GITGUI',
               onTap: () => onAction('git'),
             ),
             _MenuAction(

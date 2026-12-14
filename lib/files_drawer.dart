@@ -976,7 +976,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
               ]),
               _groupedActions([
                 _FilesGroupedActionButton(
-                  tooltip: 'Abrir Gitools',
+                  tooltip: 'Abrir GitGUI',
                   onTap: widget.onOpenGit == null
                       ? null
                       : () => widget.onOpenGit!(_path),
