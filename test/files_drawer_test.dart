@@ -34,14 +34,16 @@ void main() {
     FilesSettings? savedSettings;
     String? gitPath;
     String? dockerPath;
+    String? navigatedPath;
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: FilesDrawer(
             controller: controller,
-            initialPath: directory.path,
+            path: directory.path,
             visible: true,
+            onNavigate: (path) => navigatedPath = path,
             onApplyPath: (_) {},
             onClose: () {},
             onOpenGit: (path) => gitPath = path,
@@ -127,5 +129,10 @@ void main() {
     }
 
     expect(find.text(name), findsAtLeastNWidgets(2));
+
+    await tester.tap(find.text('src'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(navigatedPath, p.join(directory.path, 'src'));
   });
 }

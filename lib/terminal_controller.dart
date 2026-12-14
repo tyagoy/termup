@@ -120,7 +120,13 @@ class TerminalController extends ChangeNotifier {
   }
 
   /// Kills the current shell and starts a fresh one.
-  Future<void> restart() async {
+  ///
+  /// When [directory] is given, the new shell starts there (falling back to
+  /// home if the path does not exist locally).
+  Future<void> restart({String? directory}) async {
+    if (directory != null && directory.isNotEmpty) {
+      _currentDirectory = directory;
+    }
     _cancelSilent();
     final old = _pty;
     _pty = null;

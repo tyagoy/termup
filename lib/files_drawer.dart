@@ -22,8 +22,9 @@ class FilesDrawer extends StatefulWidget {
   const FilesDrawer({
     super.key,
     required this.controller,
-    required this.initialPath,
+    required this.path,
     required this.visible,
+    required this.onNavigate,
     required this.onApplyPath,
     required this.onClose,
     this.onOpenGit,
@@ -34,8 +35,9 @@ class FilesDrawer extends StatefulWidget {
   });
 
   final TerminalController controller;
-  final String initialPath;
+  final String path;
   final bool visible;
+  final ValueChanged<String> onNavigate;
   final ValueChanged<String> onApplyPath;
   final VoidCallback onClose;
   final ValueChanged<String>? onOpenGit;
@@ -49,7 +51,7 @@ class FilesDrawer extends StatefulWidget {
 }
 
 class _FilesDrawerState extends State<FilesDrawer> {
-  late String _path = widget.initialPath;
+  late String _path;
   List<_FileEntry> _entries = const [];
   bool _loading = true;
   bool _remote = false;
@@ -67,7 +69,8 @@ class _FilesDrawerState extends State<FilesDrawer> {
   @override
   void initState() {
     super.initState();
-    _load(syncWithShell: true);
+    _path = widget.path;
+    _load();
   }
 
   @override
@@ -78,33 +81,24 @@ class _FilesDrawerState extends State<FilesDrawer> {
     }
     final opened = !oldWidget.visible && widget.visible;
     final controllerChanged = oldWidget.controller != widget.controller;
-    final pathChanged =
-        widget.visible && oldWidget.initialPath != widget.initialPath;
+    final pathChanged = widget.visible && oldWidget.path != widget.path;
     if (opened || controllerChanged || pathChanged) {
-      _path = widget.initialPath;
+      _path = widget.path;
       _loading = true;
       _error = null;
-      _load(syncWithShell: true);
+      _load();
     }
   }
 
-  Future<void> _load({bool syncWithShell = false}) async {
+  Future<void> _load() async {
     final id = ++_requestId;
     _loading = true;
     _error = null;
 
     var remote = _remote;
     try {
-      remote = await widget.controller.isRemoteShell(force: syncWithShell);
-      var target = _path;
-      if (remote && syncWithShell) {
-        final shellPath = await widget.controller
-            .resolveCurrentDirectoryFromShell();
-        if (shellPath == null || shellPath.isEmpty) {
-          throw StateError('shell pwd unavailable');
-        }
-        target = shellPath;
-      }
+      remote = await widget.controller.isRemoteShell(force: true);
+      final target = _path;
 
       final List<_FileEntry> entries;
       if (remote) {
@@ -121,7 +115,6 @@ class _FilesDrawerState extends State<FilesDrawer> {
       final remoteChanged = remote != _remote;
       setState(() {
         _remote = remote;
-        _path = target;
         _entries = entries;
         _loading = false;
       });
@@ -510,12 +503,15 @@ class _FilesDrawerState extends State<FilesDrawer> {
   void _openFolder(String path) {
     if (!mounted) return;
     if (_gridScroll.hasClients) _gridScroll.jumpTo(0);
-    setState(() {
-      _path = path;
-      _loading = true;
-      _error = null;
-    });
-    _load();
+    if (path == _path) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+      _load();
+      return;
+    }
+    widget.onNavigate(path);
   }
 
   Future<void> _showDisplaySettingsDialog() async {

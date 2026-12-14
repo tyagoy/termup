@@ -9,8 +9,10 @@ automações, arquivos, Git e Docker Compose.
 - Shell real via [`flutter_pty`](https://pub.dev/packages/flutter_pty), com
   `onResize` ligado ao pty (o terminal acompanha o tamanho da janela).
 - Catálogo de automações persistido em JSON, com criação, edição e exclusão.
-- Drawer de arquivos com volumes, favoritos, breadcrumb, layouts de grade/lista
-  e visualizadores de Markdown, código e imagens.
+- Workspace por aba com alternância exclusiva entre **Terminal** e
+  **Explorador de arquivos**, ambos ligados ao mesmo diretório.
+- Explorador com volumes, favoritos, breadcrumb, layouts de grade/lista e
+  visualizadores de Markdown, código e imagens.
 - **GitGUI** para branches, stage, commit, push e pull.
 - **Docker Compose** para listar, executar, parar e editar serviços.
 
@@ -92,8 +94,9 @@ lib/
   terminal_controller.dart# pty + Terminal, shells, PWD, montagem dos comandos
   script_store.dart       # catálogo CRUD persistido em scripts.json
   script_drawer.dart      # drawer de scripts, formulários e lista
-  files_drawer.dart       # drawer de arquivos (volumes, favoritos, layouts)
+  files_drawer.dart       # explorador de arquivos (volumes, favoritos, layouts)
   favorites_store.dart    # favoritos persistidos em favorites.json
+  workspace_store.dart    # abas, diretório e modo por aba em workspaces.json
   file_content.dart       # leitura/escrita local e via shell (texto/binário)
   markdown_drawer.dart    # visualizador Markdown
   code_viewer_drawer.dart # visualizador de código com syntax highlighting
@@ -119,7 +122,8 @@ test/
   interface_theme_test.dart # leitura e validação dos temas JSON
   cli_test.dart           # leitura dos caminhos passados ao app
   favorites_store_test.dart # persistência e semeadura dos favoritos
-  files_drawer_test.dart  # sidebar, layouts, favoritos e ações do drawer
+  workspace_store_test.dart # persistência das abas e modos do workspace
+  files_drawer_test.dart  # sidebar, layouts, favoritos e ações do explorador
   markdown_drawer_test.dart
   code_viewer_drawer_test.dart
   image_drawer_test.dart  # modo único e lista com carregamento preguiçoso
@@ -230,10 +234,23 @@ diretório atual remoto e removido em seguida. O conteúdo da automação não �
 no terminal; apenas a saída da automação e uma linha curta de execução do arquivo
 temporário.
 
-## Drawer de arquivos
+## Workspace: terminal + explorador de arquivos
 
-A opção **ARQUIVOS** abre um drawer em tela cheia, começando na pasta atual do
-shell ativo (local ou SSH).
+Cada aba tem um **workspace** próprio. O estado interno do workspace (diretório
+atual e modo de exibição) é a fonte da verdade; o terminal e o explorador são
+duas visualizações desse estado.
+
+- A alternância exclusiva entre **Terminal** e **Explorador** fica na barra de
+  abas (dois botões à direita). Cada aba guarda seu próprio modo.
+- Navegar pelo explorador atualiza o diretório do workspace e envia `cd` ao
+  shell da aba; `cd` feito no terminal também atualiza o explorador.
+- O título da aba e o título da janela acompanham o diretório do workspace.
+- Abas, diretório, modo e aba ativa são persistidos em
+  `~/.config/termup/workspaces.json` e restaurados ao reabrir o app.
+- O estado dos mini apps (GitGUI, Docker Compose, automações e opções) é
+  mantido por aba.
+
+No modo **Explorador**:
 
 - **Barra lateral** com **Favoritos** (acima) e **Volumes**: clicar navega para
   a pasta/volume. Favoritos comuns são semeados e a lista é persistida.
@@ -248,7 +265,7 @@ shell ativo (local ou SSH).
 - A barra inferior tem **Adicionar** (diretório, arquivo ou link simbólico),
   **Aplicar no shell** (`cd` na pasta atual), **Favoritos** e **Exibição**, além
   dos botões **GitGUI** e **Docker Compose**.
-- Navegar no drawer não altera o shell até usar **Aplicar no shell**.
+- O botão de fechar no breadcrumb ou `Esc` volta ao modo terminal.
 
 ### Favoritos
 
@@ -270,15 +287,16 @@ salva. Os favoritos ficam em:
 
 ### GitGUI
 
-O botão **GitGUI** abre um drawer sobre o de arquivos, usando a pasta atual. Ele
-tem abas de **branches** e **stage**, criação/commit, push/pull com escolha de
-remote e argumentos, além do drawer de detalhes da branch.
+O botão **GitGUI** (no explorador ou no menu de contexto do terminal) abre um
+drawer sobre o workspace atual, usando o diretório da aba. Ele tem abas de
+**branches** e **stage**, criação/commit, push/pull com escolha de remote e
+argumentos, além do drawer de detalhes da branch.
 
 ### Docker Compose
 
-O botão **Docker** (ao lado do GitGUI) procura um arquivo Compose na pasta atual
-(`compose.yaml/yml`, `docker-compose.yaml/yml` e variantes) e abre um drawer sobre
-o de arquivos.
+O botão **Docker** (ao lado do GitGUI, ou no menu de contexto do terminal) procura
+um arquivo Compose no diretório da aba (`compose.yaml/yml`,
+`docker-compose.yaml/yml` e variantes) e abre um drawer sobre o workspace atual.
 
 - Lista os serviços do `services:` com imagem e estado (**Rodando**, **Parado**,
   etc.), consultado via `docker compose ps`.
