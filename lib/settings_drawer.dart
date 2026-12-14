@@ -125,6 +125,12 @@ class _OptionsDrawerState extends State<OptionsDrawer> {
                 ),
                 child: Row(
                   children: [
+                    Icon(
+                      Icons.settings_rounded,
+                      size: IconSize.base,
+                      color: context.appColors.muted,
+                    ),
+                    const SizedBox(width: Space.gap),
                     Text(
                       'Opções',
                       style: TextStyle(

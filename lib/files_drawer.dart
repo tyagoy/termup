@@ -790,16 +790,23 @@ class _FilesDrawerState extends State<FilesDrawer> {
         ),
         child: SizedBox(
           height: 40,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Arquivos',
-              style: TextStyle(
-                fontSize: Type.base,
-                fontWeight: FontWeight.w600,
-                color: context.appColors.text,
+          child: Row(
+            children: [
+              Icon(
+                Icons.folder_outlined,
+                size: IconSize.base,
+                color: context.appColors.muted,
               ),
-            ),
+              const SizedBox(width: Space.gap),
+              Text(
+                'Arquivos',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ],
           ),
         ),
       ),

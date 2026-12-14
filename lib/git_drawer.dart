@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'interface_theme.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
@@ -585,6 +586,12 @@ class _GitDrawerState extends State<GitDrawer> {
         ),
         child: Row(
           children: [
+            SvgPicture.asset(
+              'assets/icons/git-scm.svg',
+              width: IconSize.base,
+              height: IconSize.base,
+            ),
+            const SizedBox(width: Space.gap),
             Text(
               'Gitools',
               style: TextStyle(
@@ -1295,6 +1302,12 @@ class _BranchDrawerState extends State<_BranchDrawer> {
                         ),
                         child: Row(
                           children: [
+                            Icon(
+                              Icons.account_tree_rounded,
+                              size: IconSize.base,
+                              color: context.appColors.muted,
+                            ),
+                            const SizedBox(width: Space.gap),
                             Text(
                               'Branch',
                               style: TextStyle(

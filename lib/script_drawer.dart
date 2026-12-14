@@ -119,6 +119,12 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
         ),
         child: Row(
           children: [
+            Icon(
+              Icons.bolt_rounded,
+              size: IconSize.base,
+              color: context.appColors.muted,
+            ),
+            const SizedBox(width: Space.gap),
             Text(
               'Automações',
               style: TextStyle(
