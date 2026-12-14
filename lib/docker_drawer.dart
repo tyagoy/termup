@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
+import 'package:yaml_edit/yaml_edit.dart';
 
 import 'file_content.dart';
 import 'interface_theme.dart';
@@ -69,7 +70,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
   bool _remote = false;
   bool _loading = true;
   bool _busy = false;
-  bool _editing = false;
   String? _error;
   String? _message;
   String? _composePath;
@@ -81,7 +81,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
   String _content = '';
   String? _feedback;
   bool _feedbackError = false;
-  final TextEditingController _editor = TextEditingController();
   int _requestId = 0;
 
   @override
@@ -99,12 +98,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
       _path = widget.path;
       _load();
     }
-  }
-
-  @override
-  void dispose() {
-    _editor.dispose();
-    super.dispose();
   }
 
   bool _isComposeFile(String name) {
@@ -185,7 +178,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
       _error = null;
       _message = null;
       _feedback = null;
-      _editing = false;
       _states = const {};
       _statusLoaded = false;
     });
@@ -447,37 +439,61 @@ class _DockerDrawerState extends State<DockerDrawer> {
     });
   }
 
-  void _toggleEdit() {
-    if (_editing) {
-      setState(() => _editing = false);
-      return;
+  Map? _serviceData(String name) {
+    try {
+      final document = loadYaml(_content);
+      if (document is Map) {
+        final services = document['services'];
+        if (services is Map) {
+          final value = services[name];
+          if (value is Map) return value;
+        }
+      }
+    } catch (_) {
+      // Fall back to an empty form when the file cannot be parsed.
     }
-    _editor.text = _content;
-    setState(() {
-      _editing = true;
-      _feedback = null;
-    });
+    return null;
   }
 
-  Future<void> _saveYaml() async {
+  Future<void> _editService(_ComposeService service) async {
     final compose = _composePath;
     if (compose == null || _busy) return;
-    final content = _editor.text;
-    List<_ComposeService> services;
-    try {
-      final document = loadYaml(content);
-      if (document is! Map) {
-        throw const FormatException('a raiz precisa ser um objeto');
+    final data = _serviceData(service.name);
+    final updates = await showDialog<Map<String, Object?>>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _ServiceEditDialog(
+        name: service.name,
+        data: data ?? const <String, Object?>{},
+      ),
+    );
+    if (updates == null || updates.isEmpty || !mounted) return;
+
+    final editor = YamlEditor(_content);
+    var failed = false;
+    for (final entry in updates.entries) {
+      final path = ['services', service.name, entry.key];
+      try {
+        if (entry.value == null) {
+          if (data != null && data.containsKey(entry.key)) {
+            editor.remove(path);
+          }
+        } else {
+          editor.update(path, entry.value);
+        }
+      } catch (_) {
+        failed = true;
       }
-      services = _parseServices(content);
-    } catch (error) {
+    }
+    if (failed) {
       setState(() {
         _feedbackError = true;
-        _feedback = 'YAML inválido: $error';
+        _feedback = 'Não foi possível editar o serviço.';
       });
       return;
     }
 
+    final updated = editor.toString();
     setState(() {
       _busy = true;
       _feedback = null;
@@ -487,17 +503,20 @@ class _DockerDrawerState extends State<DockerDrawer> {
         controller: widget.controller,
         path: compose,
         remote: _remote,
-        content: content,
+        content: updated,
       );
       if (!mounted) return;
+      final services = _parseServices(updated);
       setState(() {
-        _content = content;
+        _content = updated;
         _services = services;
-        _selected = {for (final service in services) service.name};
-        _editing = false;
+        _selected = {
+          for (final item in services)
+            if (_selected.contains(item.name)) item.name,
+        };
         _busy = false;
         _feedbackError = false;
-        _feedback = 'Arquivo salvo.';
+        _feedback = 'Serviço ${service.name} atualizado.';
       });
       unawaited(_refreshStatus());
     } catch (_) {
@@ -505,7 +524,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
       setState(() {
         _busy = false;
         _feedbackError = true;
-        _feedback = 'Não foi possível salvar o arquivo.';
+        _feedback = 'Não foi possível salvar o serviço.';
       });
     }
   }
@@ -643,9 +662,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
     if (_error != null) {
       return _centeredMessage(_error!, action: _load);
     }
-    if (_editing) {
-      return _editorBody();
-    }
     if (_composePath == null) {
       return _centeredMessage(
         _message ?? 'Nenhum arquivo Docker Compose encontrado nesta pasta.',
@@ -777,7 +793,8 @@ class _DockerDrawerState extends State<DockerDrawer> {
         ? _stateColor(context, state?.state)
         : context.appColors.muted;
     return InkWell(
-      onTap: () => _toggle(service.name),
+      onTap: () => _editService(service),
+      mouseCursor: SystemMouseCursors.click,
       hoverColor: context.appColors.hover,
       child: Container(
         padding: const EdgeInsets.fromLTRB(
@@ -928,11 +945,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
               tooltip: 'Atualizar',
               onTap: _busy ? null : _load,
             ),
-            _DockerActionButton(
-              icon: Icons.edit_outlined,
-              tooltip: 'Editar YAML',
-              onTap: _busy ? null : _toggleEdit,
-            ),
           ]),
           const SizedBox(width: Space.gap),
           _groupedActions([
@@ -980,86 +992,347 @@ class _DockerDrawerState extends State<DockerDrawer> {
       ),
     );
   }
+}
 
-  Widget _editorBody() {
+String _scalar(Object? value) => value == null ? '' : '$value';
+
+String _commandText(Object? value) {
+  if (value is List) return value.map((item) => '$item').join(' ');
+  return _scalar(value);
+}
+
+List<String> _scalarList(Object? value) {
+  if (value is! List) return const [];
+  return [for (final item in value) '$item'];
+}
+
+Map<String, String> _scalarMap(Object? value) {
+  if (value is Map) {
+    return {
+      for (final entry in value.entries)
+        '${entry.key}': entry.value == null ? '' : '${entry.value}',
+    };
+  }
+  if (value is List) {
+    final result = <String, String>{};
+    for (final item in value) {
+      final text = '$item';
+      final index = text.indexOf('=');
+      if (index > 0) {
+        result[text.substring(0, index).trim()] = text
+            .substring(index + 1)
+            .trim();
+      }
+    }
+    return result;
+  }
+  return const {};
+}
+
+List<String> _parseLines(String text) => [
+  for (final line in text.split('\n'))
+    if (line.trim().isNotEmpty) line.trim(),
+];
+
+bool _listEquals(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var index = 0; index < a.length; index++) {
+    if (a[index] != b[index]) return false;
+  }
+  return true;
+}
+
+bool _mapEquals(Map<String, String> a, Map<String, String> b) {
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (b[entry.key] != entry.value) return false;
+  }
+  return true;
+}
+
+class _ServiceEditDialog extends StatefulWidget {
+  const _ServiceEditDialog({required this.name, required this.data});
+
+  final String name;
+  final Map data;
+
+  @override
+  State<_ServiceEditDialog> createState() => _ServiceEditDialogState();
+}
+
+class _ServiceEditDialogState extends State<_ServiceEditDialog> {
+  late final TextEditingController _image;
+  late final TextEditingController _containerName;
+  late final TextEditingController _command;
+  late final TextEditingController _restart;
+  late final TextEditingController _ports;
+  late final TextEditingController _environment;
+  late final TextEditingController _volumes;
+
+  late final String _initialImage;
+  late final String _initialContainerName;
+  late final String _initialCommand;
+  late final String _initialRestart;
+  late final List<String> _initialPorts;
+  late final List<String> _initialVolumes;
+  late final Map<String, String> _initialEnvironment;
+
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final data = widget.data;
+    _initialImage = _scalar(data['image']);
+    _initialContainerName = _scalar(data['container_name']);
+    _initialCommand = _commandText(data['command']);
+    _initialRestart = _scalar(data['restart']);
+    _initialPorts = _scalarList(data['ports']);
+    _initialVolumes = _scalarList(data['volumes']);
+    _initialEnvironment = _scalarMap(data['environment']);
+
+    _image = TextEditingController(text: _initialImage);
+    _containerName = TextEditingController(text: _initialContainerName);
+    _command = TextEditingController(text: _initialCommand);
+    _restart = TextEditingController(text: _initialRestart);
+    _ports = TextEditingController(text: _initialPorts.join('\n'));
+    _volumes = TextEditingController(text: _initialVolumes.join('\n'));
+    _environment = TextEditingController(
+      text: [
+        for (final entry in _initialEnvironment.entries)
+          '${entry.key}=${entry.value}',
+      ].join('\n'),
+    );
+  }
+
+  @override
+  void dispose() {
+    _image.dispose();
+    _containerName.dispose();
+    _command.dispose();
+    _restart.dispose();
+    _ports.dispose();
+    _environment.dispose();
+    _volumes.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final updates = <String, Object?>{};
+
+    void scalar(String key, TextEditingController controller, String initial) {
+      final value = controller.text.trim();
+      if (value == initial.trim()) return;
+      updates[key] = value.isEmpty ? null : value;
+    }
+
+    scalar('image', _image, _initialImage);
+    scalar('container_name', _containerName, _initialContainerName);
+    scalar('command', _command, _initialCommand);
+    scalar('restart', _restart, _initialRestart);
+
+    final ports = _parseLines(_ports.text);
+    if (!_listEquals(ports, _initialPorts)) {
+      updates['ports'] = ports.isEmpty ? null : ports;
+    }
+
+    final volumes = _parseLines(_volumes.text);
+    if (!_listEquals(volumes, _initialVolumes)) {
+      updates['volumes'] = volumes.isEmpty ? null : volumes;
+    }
+
+    final environment = <String, String>{};
+    for (final line in _parseLines(_environment.text)) {
+      final index = line.indexOf('=');
+      if (index <= 0) {
+        setState(() => _error = 'Use KEY=VALOR em cada linha do ambiente.');
+        return;
+      }
+      environment[line.substring(0, index).trim()] = line
+          .substring(index + 1)
+          .trim();
+    }
+    if (!_mapEquals(environment, _initialEnvironment)) {
+      updates['environment'] = environment.isEmpty ? null : environment;
+    }
+
+    Navigator.of(context).pop(updates);
+  }
+
+  Widget _field({
+    required String label,
+    required TextEditingController controller,
+    required String hint,
+    int lines = 1,
+  }) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: BorderSide(color: context.appColors.line),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(
-            Space.pad,
-            Space.gap,
-            Space.gap,
-            Space.gap,
-          ),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: context.appColors.line)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _composePath == null
-                      ? 'Docker Compose'
-                      : p.basename(_composePath!),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: Type.base,
-                    fontFamily: Palette.mono,
-                    color: context.appColors.muted,
-                  ),
-                ),
-              ),
-              _DockerTextButton(
-                label: 'CANCELAR',
-                onTap: _busy ? null : () => setState(() => _editing = false),
-              ),
-              const SizedBox(width: Space.gap),
-              _DockerTextButton(
-                label: 'SALVAR',
-                onTap: _busy ? null : _saveYaml,
-              ),
-            ],
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: Type.base,
+            fontWeight: FontWeight.w600,
+            color: context.appColors.muted,
           ),
         ),
-        Expanded(
-          child: Container(
-            color: context.appColors.panel,
-            padding: const EdgeInsets.all(Space.pad),
-            child: TextField(
-              controller: _editor,
-              expands: true,
-              maxLines: null,
-              textAlignVertical: TextAlignVertical.top,
-              style: TextStyle(
-                fontSize: Type.base,
-                height: 1.45,
-                fontFamily: Palette.mono,
-                color: context.appColors.text,
-              ),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: context.appColors.bg,
-                contentPadding: const EdgeInsets.all(Space.pad),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(Corner.radius),
-                  borderSide: BorderSide(color: context.appColors.line),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(Corner.radius),
-                  borderSide: BorderSide(color: context.appColors.line),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(Corner.radius),
-                  borderSide: BorderSide(color: context.appColors.accent),
-                ),
-              ),
+        const SizedBox(height: Space.gap),
+        TextField(
+          controller: controller,
+          minLines: lines,
+          maxLines: lines,
+          style: TextStyle(
+            fontSize: Type.base,
+            fontFamily: Palette.mono,
+            color: context.appColors.text,
+          ),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: context.appColors.panel,
+            hintText: hint,
+            hintStyle: TextStyle(
+              fontSize: Type.base,
+              fontFamily: Palette.mono,
+              color: context.appColors.muted.withValues(alpha: 0.45),
+            ),
+            contentPadding: const EdgeInsets.all(Space.pad),
+            border: border,
+            enabledBorder: border,
+            focusedBorder: border.copyWith(
+              borderSide: BorderSide(color: context.appColors.accent),
             ),
           ),
         ),
-        if (_feedback != null) _feedbackView(_feedback!),
       ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: context.appColors.bg,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Editar serviço: ${widget.name}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _field(
+                      label: 'Imagem',
+                      controller: _image,
+                      hint: 'nginx:alpine',
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _field(
+                      label: 'Nome do container',
+                      controller: _containerName,
+                      hint: 'meu-container',
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _field(
+                      label: 'Comando',
+                      controller: _command,
+                      hint: 'npm start',
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _field(
+                      label: 'Reinício',
+                      controller: _restart,
+                      hint: 'unless-stopped',
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _field(
+                      label: 'Portas',
+                      controller: _ports,
+                      hint: '8080:80',
+                      lines: 3,
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _field(
+                      label: 'Ambiente',
+                      controller: _environment,
+                      hint: 'KEY=VALOR',
+                      lines: 4,
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _field(
+                      label: 'Volumes',
+                      controller: _volumes,
+                      hint: './dados:/data',
+                      lines: 3,
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          height: 1.4,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Container(
+              color: context.appColors.panel,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _DockerTextButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _DockerTextButton(label: 'SALVAR', onTap: _submit),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

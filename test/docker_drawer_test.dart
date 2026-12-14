@@ -8,7 +8,9 @@ import 'package:termup/docker_drawer.dart';
 import 'package:termup/terminal_controller.dart';
 
 void main() {
-  testWidgets('lists compose services and saves YAML edits', (tester) async {
+  testWidgets('lists compose services and edits a service in a dialog', (
+    tester,
+  ) async {
     final directory = Directory.systemTemp.createTempSync('termup_docker_');
     addTearDown(() => directory.deleteSync(recursive: true));
     final compose = File(p.join(directory.path, 'compose.yaml'));
@@ -59,29 +61,34 @@ services:
     expect(find.text('nginx:alpine'), findsOneWidget);
     expect(find.text('postgres:16'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Editar YAML'));
-    await tester.pump();
-    expect(find.byType(TextField), findsOneWidget);
+    await tester.tap(find.text('web'));
+    await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), '''
-services:
-  web:
-    image: nginx:alpine
-  db:
-    image: postgres:16
-  worker:
-    image: busybox
-''');
+    expect(find.text('Editar serviço: web'), findsOneWidget);
+    expect(find.text('Imagem'), findsOneWidget);
+    expect(find.text('Portas'), findsOneWidget);
+    expect(find.text('Ambiente'), findsOneWidget);
+    expect(find.text('Volumes'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'nginx:1.27');
     await tester.tap(find.text('SALVAR'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
-    await _settle(tester, () => find.text('worker').evaluate().isNotEmpty);
-    await _settle(tester, () => find.text('Parado').evaluate().length >= 2);
+    await _settle(
+      tester,
+      () => find.text('Editar serviço: web').evaluate().isEmpty,
+    );
+    await _settle(
+      tester,
+      () => compose.readAsStringSync().contains('nginx:1.27'),
+    );
+    await _settle(tester, () => find.text('nginx:1.27').evaluate().isNotEmpty);
 
-    expect(find.text('worker'), findsOneWidget);
-    expect(find.text('Rodando'), findsOneWidget);
-    expect(find.text('Parado'), findsNWidgets(2));
-    expect(compose.readAsStringSync(), contains('busybox'));
+    expect(find.text('nginx:1.27'), findsOneWidget);
+    expect(compose.readAsStringSync(), contains('image: nginx:1.27'));
+    expect(compose.readAsStringSync(), isNot(contains('nginx:alpine')));
+    expect(find.textContaining('atualizado'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Fechar'));
     await tester.pump();
