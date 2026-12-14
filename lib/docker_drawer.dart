@@ -677,42 +677,28 @@ class _DockerDrawerState extends State<DockerDrawer> {
       );
     }
     if (_error != null) {
-      return _centeredMessage(_error!, action: _load);
+      return _centeredMessage(_error!);
     }
     if (_composePath == null) {
       return _centeredMessage(
         _message ?? 'Nenhum arquivo Docker Compose encontrado nesta pasta.',
-        action: _load,
       );
     }
     return _contentBody();
   }
 
-  Widget _centeredMessage(String text, {required VoidCallback action}) {
+  Widget _centeredMessage(String text) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(Space.pad),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.inbox_outlined,
-              size: 48,
-              color: context.appColors.muted,
-            ),
-            const SizedBox(height: Space.pad),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: Type.base,
-                height: 1.5,
-                color: context.appColors.muted,
-              ),
-            ),
-            const SizedBox(height: Space.pad),
-            _DockerTextButton(label: 'PESQUISAR NOVAMENTE', onTap: action),
-          ],
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: Type.base,
+            height: 1.5,
+            color: context.appColors.muted,
+          ),
         ),
       ),
     );

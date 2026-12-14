@@ -121,6 +121,7 @@ services:
     );
 
     expect(find.textContaining('Nenhum arquivo'), findsOneWidget);
+    expect(find.text('PESQUISAR NOVAMENTE'), findsNothing);
   });
 }
 
