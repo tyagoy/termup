@@ -32,14 +32,27 @@ services:
             path: directory.path,
             visible: true,
             onClose: () => closed = true,
+            statusLoader: (_) async => const {
+              'web': DockerServiceState(
+                state: 'running',
+                detail: 'Up 2 minutes',
+              ),
+              'db': DockerServiceState(
+                state: 'exited',
+                detail: 'Exited (0) 1 minute ago',
+              ),
+            },
           ),
         ),
       ),
     );
 
     await _settle(tester, () => find.text('web').evaluate().isNotEmpty);
+    await _settle(tester, () => find.text('Rodando').evaluate().isNotEmpty);
 
     expect(find.text('Docker Compose'), findsOneWidget);
+    expect(find.text('Rodando'), findsOneWidget);
+    expect(find.text('Parado'), findsOneWidget);
     expect(find.text('Serviços'), findsOneWidget);
     expect(find.text('web'), findsOneWidget);
     expect(find.text('db'), findsOneWidget);
@@ -63,8 +76,11 @@ services:
     await tester.pump();
 
     await _settle(tester, () => find.text('worker').evaluate().isNotEmpty);
+    await _settle(tester, () => find.text('Parado').evaluate().length >= 2);
 
     expect(find.text('worker'), findsOneWidget);
+    expect(find.text('Rodando'), findsOneWidget);
+    expect(find.text('Parado'), findsNWidgets(2));
     expect(compose.readAsStringSync(), contains('busybox'));
 
     await tester.tap(find.byTooltip('Fechar'));

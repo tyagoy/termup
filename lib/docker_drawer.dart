@@ -19,6 +19,7 @@ class DockerDrawer extends StatefulWidget {
     required this.path,
     required this.visible,
     required this.onClose,
+    this.statusLoader,
   });
 
   final TerminalController controller;
@@ -27,6 +28,10 @@ class DockerDrawer extends StatefulWidget {
   final String path;
   final bool visible;
   final VoidCallback onClose;
+
+  /// Reads each service state. Injected by tests; defaults to `compose ps`.
+  final Future<Map<String, DockerServiceState>> Function(String composePath)?
+  statusLoader;
 
   @override
   State<DockerDrawer> createState() => _DockerDrawerState();
@@ -37,6 +42,17 @@ class _ComposeService {
 
   final String name;
   final String image;
+}
+
+/// State of a service as reported by `docker compose ps`.
+@immutable
+class DockerServiceState {
+  const DockerServiceState({required this.state, required this.detail});
+
+  final String state;
+  final String detail;
+
+  bool get isRunning => state == 'running';
 }
 
 class _DockerResult {
@@ -59,6 +75,8 @@ class _DockerDrawerState extends State<DockerDrawer> {
   String? _composePath;
   List<String> _composeFiles = const [];
   List<_ComposeService> _services = const [];
+  Map<String, DockerServiceState> _states = const {};
+  bool _statusLoaded = false;
   Set<String> _selected = <String>{};
   String _content = '';
   String? _feedback;
@@ -168,6 +186,8 @@ class _DockerDrawerState extends State<DockerDrawer> {
       _message = null;
       _feedback = null;
       _editing = false;
+      _states = const {};
+      _statusLoaded = false;
     });
 
     try {
@@ -211,6 +231,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
         _selected = {for (final service in services) service.name};
         _loading = false;
       });
+      unawaited(_refreshStatus());
     } catch (_) {
       if (!mounted || id != _requestId) return;
       setState(() {
@@ -222,16 +243,20 @@ class _DockerDrawerState extends State<DockerDrawer> {
 
   Future<_DockerResult> _composeCommand(
     String composePath,
-    List<String> args,
-  ) async {
+    List<String> args, {
+    Duration? timeout = const Duration(seconds: 120),
+  }) async {
     if (!_remote) {
       try {
-        final result = await Process.run('docker', [
+        final process = Process.run('docker', [
           'compose',
           '-f',
           composePath,
           ...args,
-        ], workingDirectory: _path).timeout(const Duration(seconds: 120));
+        ], workingDirectory: _path);
+        final result = timeout == null
+            ? await process
+            : await process.timeout(timeout);
         return _DockerResult(
           result.exitCode,
           '${result.stdout}\n${result.stderr}',
@@ -251,7 +276,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
     final output = await widget.controller.runShellCommand(
       command,
       hideTrailingPrompt: true,
-      timeout: const Duration(seconds: 120),
+      timeout: timeout ?? const Duration(seconds: 120),
     );
     if (output == null) {
       return const _DockerResult(1, 'Falha ao executar o Docker.');
@@ -261,6 +286,79 @@ class _DockerDrawerState extends State<DockerDrawer> {
     final code =
         int.tryParse(output.substring(index + _exitMarker.length).trim()) ?? 0;
     return _DockerResult(code, output.substring(0, index));
+  }
+
+  Future<void> _refreshStatus() async {
+    final compose = _composePath;
+    if (compose == null) return;
+    final loader = widget.statusLoader;
+    final states = loader != null
+        ? await loader(compose)
+        : await _queryStatus(compose);
+    if (!mounted) return;
+    setState(() {
+      _states = states;
+      _statusLoaded = true;
+    });
+  }
+
+  Future<Map<String, DockerServiceState>> _queryStatus(String compose) async {
+    final result = await _composeCommand(compose, [
+      'ps',
+      '--all',
+      '--format',
+      '{{.Service}}\t{{.State}}\t{{.Status}}',
+    ], timeout: null);
+    final states = <String, DockerServiceState>{};
+    if (result.exitCode == 0) {
+      for (final raw in result.output.split('\n')) {
+        final line = raw.trim();
+        if (line.isEmpty) continue;
+        final parts = line.split('\t');
+        if (parts.length < 2) continue;
+        final name = parts[0].trim();
+        if (name.isEmpty) continue;
+        final state = parts[1].trim();
+        final detail = parts.length > 2 ? parts[2].trim() : '';
+        final previous = states[name];
+        if (previous == null ||
+            _stateRank(state) > _stateRank(previous.state)) {
+          states[name] = DockerServiceState(state: state, detail: detail);
+        }
+      }
+    }
+    return states;
+  }
+
+  int _stateRank(String state) => switch (state) {
+    'running' => 5,
+    'restarting' => 4,
+    'paused' => 3,
+    'created' => 2,
+    'dead' => 0,
+    _ => 1,
+  };
+
+  String _stateLabel(String? state) => switch (state) {
+    'running' => 'Rodando',
+    'restarting' => 'Reiniciando',
+    'paused' => 'Pausado',
+    'created' => 'Criado',
+    'dead' => 'Morto',
+    _ => 'Parado',
+  };
+
+  Color _stateColor(BuildContext context, String? state) {
+    if (state == 'running') {
+      return Theme.of(context).brightness == Brightness.light
+          ? const Color(0xFF1A7F37)
+          : const Color(0xFF98C379);
+    }
+    if (state == 'restarting' || state == 'paused') {
+      return context.appColors.accent;
+    }
+    if (state == 'dead') return context.appColors.danger;
+    return context.appColors.muted;
   }
 
   Future<void> _run(List<String> args, {required String label}) async {
@@ -280,6 +378,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
           ? (result.exitCode == 0 ? '$label: concluído.' : '$label: falhou.')
           : output;
     });
+    unawaited(_refreshStatus());
   }
 
   List<String> get _selectedNames => [
@@ -404,6 +503,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
         _feedbackError = false;
         _feedback = 'Arquivo salvo.';
       });
+      unawaited(_refreshStatus());
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -673,6 +773,13 @@ class _DockerDrawerState extends State<DockerDrawer> {
 
   Widget _serviceRow(_ComposeService service) {
     final selected = _selected.contains(service.name);
+    final state = _states[service.name];
+    final statusLabel = _statusLoaded
+        ? _stateLabel(state?.state)
+        : 'Verificando…';
+    final statusColor = _statusLoaded
+        ? _stateColor(context, state?.state)
+        : context.appColors.muted;
     return InkWell(
       onTap: () => _toggle(service.name),
       hoverColor: context.appColors.hover,
@@ -731,6 +838,12 @@ class _DockerDrawerState extends State<DockerDrawer> {
                 ],
               ),
             ),
+            _statusChip(
+              label: statusLabel,
+              color: statusColor,
+              detail: state?.detail,
+            ),
+            const SizedBox(width: Space.gap),
             _DockerIconButton(
               icon: Icons.play_arrow_rounded,
               tooltip: 'Executar ${service.name}',
@@ -738,6 +851,32 @@ class _DockerDrawerState extends State<DockerDrawer> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _statusChip({
+    required String label,
+    required Color color,
+    String? detail,
+  }) {
+    return Tooltip(
+      message: detail == null || detail.isEmpty ? label : detail,
+      waitDuration: const Duration(milliseconds: 400),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(fontSize: Type.base - 2, color: color),
+          ),
+        ],
       ),
     );
   }
