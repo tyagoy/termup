@@ -241,8 +241,8 @@ atual e modo de exibição) é a fonte da verdade; o terminal e o explorador sã
 duas visualizações desse estado.
 
 - Clicar na **aba ativa** alterna exclusivamente entre **Terminal** e
-  **Explorador**; clicar em outra aba seleciona aquela aba. O ícone na aba indica
-  o modo atual e cada aba guarda o seu.
+  **Explorador**; clicar em outra aba seleciona aquela aba. Cada aba guarda o
+  seu modo.
 - Navegar pelo explorador atualiza o diretório do workspace e envia `cd` ao
   shell da aba; `cd` feito no terminal também atualiza o explorador.
 - O título da aba e o título da janela acompanham o diretório do workspace.

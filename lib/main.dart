@@ -1165,19 +1165,11 @@ class _TabChipState extends State<_TabChip> {
     final labelWidth = painter.width;
     painter.dispose();
 
-    const iconSize = 18.0;
-    const iconGap = 6.0;
-    final icon = widget.view == WorkspaceView.terminal
-        ? Icons.terminal_rounded
-        : Icons.folder_outlined;
     final mode = widget.view == WorkspaceView.terminal
         ? 'Terminal'
         : 'Explorador de arquivos';
     final hint = active ? ' · clique para alternar' : '';
-    final tabWidth = math.max(
-      minWidth,
-      labelWidth + iconSize + iconGap + Space.gap * 2,
-    );
+    final tabWidth = math.max(minWidth, labelWidth + Space.gap * 2);
 
     return Tooltip(
       message: '${widget.path}\n$mode$hint',
@@ -1197,32 +1189,19 @@ class _TabChipState extends State<_TabChip> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.gap),
                   child: Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          icon,
-                          size: iconSize,
-                          color: active
-                              ? context.appColors.accent
-                              : context.appColors.muted,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: maxLabelWidth,
+                      ),
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 120),
+                        style: style,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        const SizedBox(width: iconGap),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: maxLabelWidth,
-                          ),
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 120),
-                            style: style,
-                            child: Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
