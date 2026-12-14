@@ -447,7 +447,6 @@ Clique com o **botão direito** no terminal para abrir o menu:
 - **AUTOMAÇÕES**: abre o drawer de automações;
 - **GITGUI** / **DOCKER**: abrem os drawers sobre o workspace atual;
 - **REINICIAR**: reinicia o shell ativo;
-- **TERMINAL**: cria uma nova aba/shell;
 - **OPÇÕES**: abre o drawer de configurações;
 - **FECHAR**: encerra a aba ativa (desabilitado quando há apenas uma).
 

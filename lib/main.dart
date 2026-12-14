@@ -588,7 +588,7 @@ class _TerminalPageState extends State<TerminalPage> {
     final hasSelection = selection != null;
 
     const menuWidth = 240.0;
-    const menuHeight = 11 * 48.0 + 2 + 16;
+    const menuHeight = 10 * 48.0 + 2 + 16;
     final media = MediaQuery.sizeOf(context);
     final left = math.max(
       Space.gap,
@@ -678,8 +678,6 @@ class _TerminalPageState extends State<TerminalPage> {
         _toggleDockerOverlay();
       case 'restart':
         _restartActiveShell();
-      case 'new':
-        _addTab(directory: _activeWorkspace.directory);
       case 'options':
         _toggleToolDrawer(_DrawerKind.options);
       case 'close':
@@ -1323,11 +1321,6 @@ class _TerminalMenu extends StatelessWidget {
               icon: Icons.restart_alt_rounded,
               label: 'REINICIAR',
               onTap: () => onAction('restart'),
-            ),
-            _MenuAction(
-              icon: Icons.terminal_rounded,
-              label: 'TERMINAL',
-              onTap: () => onAction('new'),
             ),
             _MenuAction(
               icon: Icons.settings_rounded,
