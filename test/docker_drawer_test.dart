@@ -1,0 +1,106 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:termup/docker_drawer.dart';
+import 'package:termup/terminal_controller.dart';
+
+void main() {
+  testWidgets('lists compose services and saves YAML edits', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('termup_docker_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final compose = File(p.join(directory.path, 'compose.yaml'));
+    compose.writeAsStringSync('''
+services:
+  web:
+    image: nginx:alpine
+  db:
+    image: postgres:16
+''');
+
+    final controller = TerminalController(initialDirectory: directory.path);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DockerDrawer(
+            controller: controller,
+            path: directory.path,
+            visible: true,
+          ),
+        ),
+      ),
+    );
+
+    await _settle(tester, () => find.text('web').evaluate().isNotEmpty);
+
+    expect(find.text('Docker Compose'), findsOneWidget);
+    expect(find.text('Serviços'), findsOneWidget);
+    expect(find.text('web'), findsOneWidget);
+    expect(find.text('db'), findsOneWidget);
+    expect(find.text('nginx:alpine'), findsOneWidget);
+    expect(find.text('postgres:16'), findsOneWidget);
+    expect(find.textContaining('compose.yaml'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Editar YAML'));
+    await tester.pump();
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '''
+services:
+  web:
+    image: nginx:alpine
+  db:
+    image: postgres:16
+  worker:
+    image: busybox
+''');
+    await tester.tap(find.text('SALVAR'));
+    await tester.pump();
+
+    await _settle(tester, () => find.text('worker').evaluate().isNotEmpty);
+
+    expect(find.text('worker'), findsOneWidget);
+    expect(compose.readAsStringSync(), contains('busybox'));
+  });
+
+  testWidgets('explains when no compose file exists', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('termup_docker_');
+    addTearDown(() => directory.deleteSync(recursive: true));
+
+    final controller = TerminalController(initialDirectory: directory.path);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DockerDrawer(
+            controller: controller,
+            path: directory.path,
+            visible: true,
+          ),
+        ),
+      ),
+    );
+
+    await _settle(
+      tester,
+      () => find.textContaining('Nenhum arquivo').evaluate().isNotEmpty,
+    );
+
+    expect(find.textContaining('Nenhum arquivo'), findsOneWidget);
+  });
+}
+
+Future<void> _settle(WidgetTester tester, bool Function() done) async {
+  for (var attempt = 0; attempt < 40; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+    if (done()) return;
+  }
+}

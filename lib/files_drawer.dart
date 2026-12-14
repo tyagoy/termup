@@ -27,6 +27,7 @@ class FilesDrawer extends StatefulWidget {
     required this.onApplyPath,
     required this.onClose,
     this.onOpenGit,
+    this.onOpenDocker,
     this.favoritesStore,
     this.filesSettings = const FilesSettings(),
     this.onFilesSettingsChanged,
@@ -38,6 +39,7 @@ class FilesDrawer extends StatefulWidget {
   final ValueChanged<String> onApplyPath;
   final VoidCallback onClose;
   final ValueChanged<String>? onOpenGit;
+  final ValueChanged<String>? onOpenDocker;
   final FavoritesStore? favoritesStore;
   final FilesSettings filesSettings;
   final ValueChanged<FilesSettings>? onFilesSettingsChanged;
@@ -976,6 +978,20 @@ class _FilesDrawerState extends State<FilesDrawer> {
                     width: IconSize.base,
                     height: IconSize.base,
                     colorFilter: widget.onOpenGit == null
+                        ? ColorFilter.mode(color, BlendMode.srcIn)
+                        : null,
+                  ),
+                ),
+                _FilesGroupedActionButton(
+                  tooltip: 'Abrir Docker',
+                  onTap: widget.onOpenDocker == null
+                      ? null
+                      : () => widget.onOpenDocker!(_path),
+                  iconBuilder: (color) => SvgPicture.asset(
+                    'assets/icons/docker.svg',
+                    width: IconSize.base,
+                    height: IconSize.base,
+                    colorFilter: widget.onOpenDocker == null
                         ? ColorFilter.mode(color, BlendMode.srcIn)
                         : null,
                   ),

@@ -33,6 +33,7 @@ void main() {
 
     FilesSettings? savedSettings;
     String? gitPath;
+    String? dockerPath;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -44,6 +45,7 @@ void main() {
             onApplyPath: (_) {},
             onClose: () {},
             onOpenGit: (path) => gitPath = path,
+            onOpenDocker: (path) => dockerPath = path,
             favoritesStore: store,
             onFilesSettingsChanged: (settings) => savedSettings = settings,
           ),
@@ -75,6 +77,10 @@ void main() {
     await tester.tap(find.byTooltip('Abrir Gitools'));
     await tester.pump();
     expect(gitPath, directory.path);
+
+    await tester.tap(find.byTooltip('Abrir Docker'));
+    await tester.pump();
+    expect(dockerPath, directory.path);
 
     await tester.tap(find.byIcon(Icons.visibility_rounded));
     await tester.pumpAndSettle();

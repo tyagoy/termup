@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:xterm3/xterm.dart' as xterm;
 
 import 'cli.dart';
+import 'docker_drawer.dart';
 import 'font_store.dart';
 import 'interface_theme.dart';
 import 'files_drawer.dart';
@@ -135,6 +136,7 @@ class _TerminalPageState extends State<TerminalPage> {
   final xterm.TerminalController _viewController = xterm.TerminalController();
   final FocusNode _drawerFocus = FocusNode(debugLabel: 'scripts-drawer');
   final FocusNode _gitOverlayFocus = FocusNode(debugLabel: 'git-overlay');
+  final FocusNode _dockerOverlayFocus = FocusNode(debugLabel: 'docker-overlay');
   final ScriptStore _store = ScriptStore();
   final List<_TerminalTab> _tabs = [];
 
@@ -142,6 +144,8 @@ class _TerminalPageState extends State<TerminalPage> {
   bool _drawerOpen = false;
   bool _gitOverlayOpen = false;
   String _gitOverlayPath = '';
+  bool _dockerOverlayOpen = false;
+  String _dockerOverlayPath = '';
   _DrawerKind _drawerKind = _DrawerKind.scripts;
   String? _lastWindowTitle;
   String _searchPattern = '';
@@ -220,6 +224,7 @@ class _TerminalPageState extends State<TerminalPage> {
     _terminalFocus.dispose();
     _drawerFocus.dispose();
     _gitOverlayFocus.dispose();
+    _dockerOverlayFocus.dispose();
     _clearSearchHighlights();
     _viewController.dispose();
     super.dispose();
@@ -281,7 +286,9 @@ class _TerminalPageState extends State<TerminalPage> {
   void _focusActiveSurface() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_gitOverlayOpen) {
+      if (_dockerOverlayOpen) {
+        _dockerOverlayFocus.requestFocus();
+      } else if (_gitOverlayOpen) {
         _gitOverlayFocus.requestFocus();
       } else if (_drawerOpen) {
         _drawerFocus.requestFocus();
@@ -292,10 +299,11 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 
   void _closeDrawer() {
-    if (!_drawerOpen && !_gitOverlayOpen) return;
+    if (!_drawerOpen && !_gitOverlayOpen && !_dockerOverlayOpen) return;
     setState(() {
       _drawerOpen = false;
       _gitOverlayOpen = false;
+      _dockerOverlayOpen = false;
     });
     _terminalFocus.requestFocus();
   }
@@ -303,6 +311,7 @@ class _TerminalPageState extends State<TerminalPage> {
   void _openGitOverlay(String path) {
     final firstMount = _gitOverlayPath.isEmpty;
     setState(() {
+      _dockerOverlayOpen = false;
       _gitOverlayPath = path;
       if (!firstMount) _gitOverlayOpen = true;
     });
@@ -319,8 +328,30 @@ class _TerminalPageState extends State<TerminalPage> {
     _drawerFocus.requestFocus();
   }
 
+  void _openDockerOverlay(String path) {
+    final firstMount = _dockerOverlayPath.isEmpty;
+    setState(() {
+      _gitOverlayOpen = false;
+      _dockerOverlayPath = path;
+      if (!firstMount) _dockerOverlayOpen = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (firstMount) setState(() => _dockerOverlayOpen = true);
+      if (_dockerOverlayOpen) _dockerOverlayFocus.requestFocus();
+    });
+  }
+
+  void _closeDockerOverlay() {
+    if (!_dockerOverlayOpen) return;
+    setState(() => _dockerOverlayOpen = false);
+    _drawerFocus.requestFocus();
+  }
+
   void _handleEscape() {
-    if (_gitOverlayOpen) {
+    if (_dockerOverlayOpen) {
+      _closeDockerOverlay();
+    } else if (_gitOverlayOpen) {
       _closeGitOverlay();
     } else if (_drawerOpen) {
       _closeDrawer();
@@ -334,6 +365,7 @@ class _TerminalPageState extends State<TerminalPage> {
     }
     setState(() {
       _gitOverlayOpen = false;
+      _dockerOverlayOpen = false;
       _drawerOpen = true;
       _drawerKind = kind;
     });
@@ -625,7 +657,7 @@ class _TerminalPageState extends State<TerminalPage> {
             meta: _isApple,
             shift: true,
           ): controller.restart,
-          if (_drawerOpen || _gitOverlayOpen)
+          if (_drawerOpen || _gitOverlayOpen || _dockerOverlayOpen)
             const SingleActivator(LogicalKeyboardKey.escape): _handleEscape,
         },
         child: Focus(
@@ -645,6 +677,10 @@ class _TerminalPageState extends State<TerminalPage> {
                         : math.min(720.0, constraints.maxWidth);
                     final gitOverlayWidth = math.min(
                       720.0,
+                      constraints.maxWidth,
+                    );
+                    final dockerOverlayWidth = math.min(
+                      820.0,
                       constraints.maxWidth,
                     );
                     return Stack(
@@ -717,9 +753,15 @@ class _TerminalPageState extends State<TerminalPage> {
                           width: drawerWidth,
                           right: _drawerOpen ? 0 : -drawerWidth,
                           child: IgnorePointer(
-                            ignoring: !_drawerOpen || _gitOverlayOpen,
+                            ignoring:
+                                !_drawerOpen ||
+                                _gitOverlayOpen ||
+                                _dockerOverlayOpen,
                             child: ExcludeFocus(
-                              excluding: !_drawerOpen || _gitOverlayOpen,
+                              excluding:
+                                  !_drawerOpen ||
+                                  _gitOverlayOpen ||
+                                  _dockerOverlayOpen,
                               child: Focus(
                                 focusNode: _drawerFocus,
                                 child: switch (_drawerKind) {
@@ -735,6 +777,7 @@ class _TerminalPageState extends State<TerminalPage> {
                                     onApplyPath: _applyPathToShell,
                                     onClose: _closeDrawer,
                                     onOpenGit: _openGitOverlay,
+                                    onOpenDocker: _openDockerOverlay,
                                     filesSettings: _settings.files,
                                     onFilesSettingsChanged: _applyFilesSettings,
                                   ),
@@ -790,6 +833,48 @@ class _TerminalPageState extends State<TerminalPage> {
                                     controller: controller,
                                     path: _gitOverlayPath,
                                     visible: _gitOverlayOpen,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_drawerKind == _DrawerKind.files &&
+                            _dockerOverlayPath.isNotEmpty) ...[
+                          AnimatedOpacity(
+                            duration: const Duration(milliseconds: 180),
+                            opacity: _dockerOverlayOpen ? 1 : 0,
+                            child: IgnorePointer(
+                              ignoring: !_dockerOverlayOpen,
+                              child: MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _closeDockerOverlay,
+                                  child: ColoredBox(
+                                    color: context.appColors.scrim,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          AnimatedPositioned(
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            top: 0,
+                            bottom: 0,
+                            width: dockerOverlayWidth,
+                            right: _dockerOverlayOpen ? 0 : -dockerOverlayWidth,
+                            child: IgnorePointer(
+                              ignoring: !_dockerOverlayOpen,
+                              child: ExcludeFocus(
+                                excluding: !_dockerOverlayOpen,
+                                child: Focus(
+                                  focusNode: _dockerOverlayFocus,
+                                  child: DockerDrawer(
+                                    controller: controller,
+                                    path: _dockerOverlayPath,
+                                    visible: _dockerOverlayOpen,
                                   ),
                                 ),
                               ),

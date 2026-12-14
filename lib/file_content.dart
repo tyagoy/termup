@@ -38,5 +38,30 @@ Future<String> readTextFile({
   return utf8.decode(bytes, allowMalformed: true);
 }
 
+/// Writes a UTF-8 text file locally or through the active shell.
+Future<void> writeTextFile({
+  required TerminalController controller,
+  required String path,
+  required bool remote,
+  required String content,
+}) async {
+  if (!remote) {
+    await File(path).writeAsString(content);
+    return;
+  }
+
+  const marker = '__TERMUP_WRITE_OK__';
+  final encoded = base64Encode(utf8.encode(content));
+  final output = await controller.runShellCommand(
+    "printf '%s' '$encoded' | base64 -d > ${quoteShellPath(path)} "
+    "&& printf '$marker'",
+    hideTrailingPrompt: true,
+    timeout: const Duration(seconds: 30),
+  );
+  if (output == null || !output.contains(marker)) {
+    throw StateError('write failed');
+  }
+}
+
 /// Single-quotes [value] for a POSIX shell, escaping embedded quotes.
 String quoteShellPath(String value) => "'${value.replaceAll("'", "'\\''")}'";
