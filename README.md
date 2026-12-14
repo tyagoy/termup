@@ -16,6 +16,14 @@ automações, arquivos, Git e Docker Compose.
 - **GitGUI** para branches, stage, commit, push e pull.
 - **Docker Compose** para listar, executar, parar e editar serviços.
 
+## Documentação de decisões
+
+As decisões de negócio e técnicas que definem o estado atual do projeto ficam
+em [`docs/`](docs/README.md):
+
+- [`docs/business-decisions.md`](docs/business-decisions.md) — regras de negócio, UX e produto.
+- [`docs/technical-decisions.md`](docs/technical-decisions.md) — arquitetura, estado, persistência, bibliotecas e testes.
+
 ## Download
 
 O build Linux mais recente fica em
@@ -109,6 +117,7 @@ lib/
   interface_theme.dart    # temas de cores da interface + parser JSON
   terminal_themes.dart    # presets de cores do terminal
   cli.dart                # pastas iniciais recebidas pela linha de comando
+docs/                     # decisões de negócio e técnicas (contexto para LLMs)
 assets/themes/            # temas predefinidos Escuro e Claro (JSON)
 assets/icons/             # ícones vetoriais (Git e Docker)
 assets/fonts/             # fontes de terminal embutidas + licenças OFL
