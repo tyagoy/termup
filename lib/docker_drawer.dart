@@ -398,8 +398,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
     await _run(['up', '-d', ...names], label: 'Executar selecionados');
   }
 
-  Future<void> _runAll() => _run(['up', '-d'], label: 'Executar todos');
-
   Future<void> _runOne(String name) =>
       _run(['up', '-d', name], label: 'Executar $name');
 
@@ -414,8 +412,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
     }
     await _run(['stop', ...names], label: 'Parar selecionados');
   }
-
-  Future<void> _stopAll() => _run(['stop'], label: 'Parar todos');
 
   Future<void> _down() async {
     final confirmed = await showDialog<bool>(
@@ -946,26 +942,16 @@ class _DockerDrawerState extends State<DockerDrawer> {
               onTap: _busy || _noneSelected ? null : _runSelected,
             ),
             _DockerActionButton(
-              icon: Icons.playlist_play_rounded,
-              tooltip: 'Executar todos',
-              onTap: _busy ? null : _runAll,
-            ),
-            _DockerActionButton(
               icon: Icons.stop_rounded,
               tooltip: 'Parar selecionados',
               onTap: _busy || _noneSelected ? null : _stopSelected,
-            ),
-            _DockerActionButton(
-              icon: Icons.power_settings_new_rounded,
-              tooltip: 'Parar todos',
-              onTap: _busy ? null : _stopAll,
             ),
           ]),
           const SizedBox(width: Space.gap),
           _groupedActions([
             _DockerActionButton(
               icon: Icons.delete_outline_rounded,
-              tooltip: 'Derrubar (down)',
+              tooltip: 'Derrubar (remove os containers)',
               onTap: _busy ? null : _down,
             ),
           ]),
