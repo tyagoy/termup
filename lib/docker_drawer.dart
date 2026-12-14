@@ -1234,7 +1234,7 @@ class _ServiceEditDrawerState extends State<_ServiceEditDrawer> {
     return Align(
       alignment: Alignment.centerRight,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620),
+        constraints: const BoxConstraints(maxWidth: 720),
         child: SizedBox(
           width: double.infinity,
           height: double.infinity,

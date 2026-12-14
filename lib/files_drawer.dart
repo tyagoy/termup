@@ -1485,7 +1485,7 @@ class _CreateEntryDialogState extends State<_CreateEntryDialog> {
         side: BorderSide(color: context.appColors.line),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 640),
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
