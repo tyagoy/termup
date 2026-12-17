@@ -80,4 +80,49 @@ void main() {
       r"Set-Location -LiteralPath 'C:\scripts'; & 'C:\scripts\hello.ps1'",
     );
   });
+
+  test('environment variables prefix the POSIX command', () {
+    final withEnv = ScriptEntry(
+      id: '4',
+      name: 'envy',
+      path: p.join('/tmp', 'demo', 'hello.sh'),
+      environment: const {'API_URL': 'https://x', 'NOTE': "it's"},
+    );
+    expect(
+      buildScriptCommand(
+        withEnv,
+        RunContext.pwd,
+        windows: false,
+        interpreter: null,
+      ),
+      "API_URL='https://x' NOTE='it'\\''s' '/tmp/demo/hello.sh'",
+    );
+    expect(
+      buildScriptCommand(
+        withEnv,
+        RunContext.scriptDirectory,
+        windows: false,
+        interpreter: 'sh',
+      ),
+      "(cd -- '/tmp/demo' && API_URL='https://x' NOTE='it'\\''s' sh '/tmp/demo/hello.sh')",
+    );
+  });
+
+  test('environment variables prefix the PowerShell command', () {
+    final withEnv = ScriptEntry(
+      id: '5',
+      name: 'envy',
+      path: r'C:\scripts\hello.ps1',
+      environment: const {'API_URL': "a'b"},
+    );
+    expect(
+      buildScriptCommand(
+        withEnv,
+        RunContext.pwd,
+        windows: true,
+        interpreter: null,
+      ),
+      r"$env:API_URL = 'a''b'; & 'C:\scripts\hello.ps1'",
+    );
+  });
 }

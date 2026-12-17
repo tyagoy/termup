@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'file_content.dart' show quoteShellPath;
+import 'ssh_session.dart';
 import 'terminal_controller.dart';
 
 /// Whether a local file, folder or link exists at [path] (without following
@@ -195,4 +196,124 @@ Future<void> moveRemotePath(
     controller,
     'mv -- ${quoteShellPath(source)} ${quoteShellPath(destination)}',
   );
+}
+
+/// Copies a local file, folder or link to the remote host over SFTP.
+Future<void> copyLocalToRemotePath(
+  SshSession session,
+  String source,
+  String destination, {
+  bool overwrite = false,
+}) async {
+  final type = _checkedLocalType(source);
+  if (overwrite) await session.deleteRecursive(destination);
+  switch (type) {
+    case FileSystemEntityType.directory:
+      await _uploadDirectory(session, Directory(source), destination);
+    case FileSystemEntityType.link:
+      final target = await Link(source).target();
+      await session.createLink(target, destination);
+    case FileSystemEntityType.file:
+      await session.uploadFile(source, destination, overwrite: true);
+    default:
+      throw FileSystemException('tipo de arquivo não suportado', source);
+  }
+}
+
+Future<void> moveLocalToRemotePath(
+  SshSession session,
+  String source,
+  String destination, {
+  bool overwrite = false,
+}) async {
+  await copyLocalToRemotePath(
+    session,
+    source,
+    destination,
+    overwrite: overwrite,
+  );
+  await deleteLocalPath(source);
+}
+
+Future<void> _uploadDirectory(
+  SshSession session,
+  Directory source,
+  String destination,
+) async {
+  await session.createDirectory(destination);
+  await for (final entity in source.list(followLinks: false)) {
+    final name = p.basename(entity.path);
+    final target = p.posix.join(destination, name);
+    if (entity is Directory) {
+      await _uploadDirectory(session, entity, target);
+    } else if (entity is File) {
+      await session.uploadFile(entity.path, target);
+    } else if (entity is Link) {
+      await session.createLink(await entity.target(), target);
+    }
+  }
+}
+
+/// Copies a remote file, folder or link to the local computer over SFTP.
+Future<void> copyRemoteToLocalPath(
+  SshSession session,
+  String source,
+  String destination, {
+  bool overwrite = false,
+}) async {
+  final type = await session.remoteType(source, followLink: false);
+  if (type == FileSystemEntityType.notFound) {
+    throw FileSystemException('origem não encontrada', source);
+  }
+  if (overwrite) await deleteLocalPath(destination);
+  switch (type) {
+    case FileSystemEntityType.directory:
+      await _downloadDirectory(session, source, Directory(destination));
+    case FileSystemEntityType.link:
+      final target = await session.readLink(source);
+      await Link(destination).create(target);
+    case FileSystemEntityType.file:
+      await session.downloadFile(source, destination, overwrite: true);
+    default:
+      throw FileSystemException('tipo de arquivo não suportado', source);
+  }
+}
+
+Future<void> moveRemoteToLocalPath(
+  SshSession session,
+  String source,
+  String destination, {
+  bool overwrite = false,
+}) async {
+  await copyRemoteToLocalPath(
+    session,
+    source,
+    destination,
+    overwrite: overwrite,
+  );
+  await session.deleteRecursive(source);
+}
+
+Future<void> _downloadDirectory(
+  SshSession session,
+  String source,
+  Directory destination,
+) async {
+  await destination.create(recursive: true);
+  final entries = await session.listDirectory(source);
+  for (final entry in entries) {
+    final name = entry.filename;
+    if (name.isEmpty || name == '.' || name == '..') continue;
+    final remotePath = p.posix.join(source, name);
+    final localPath = p.join(destination.path, name);
+    final type = await session.remoteType(remotePath, followLink: false);
+    if (type == FileSystemEntityType.directory) {
+      await _downloadDirectory(session, remotePath, Directory(localPath));
+    } else if (type == FileSystemEntityType.link) {
+      final target = await session.readLink(remotePath);
+      await Link(localPath).create(target);
+    } else if (type == FileSystemEntityType.file) {
+      await session.downloadFile(remotePath, localPath);
+    }
+  }
 }

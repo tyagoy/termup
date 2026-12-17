@@ -3,10 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import 'interface_theme.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'svg_icon.dart';
 import 'terminal_controller.dart';
 
 class GitDrawer extends StatefulWidget {
@@ -14,11 +14,13 @@ class GitDrawer extends StatefulWidget {
     super.key,
     required this.controller,
     required this.visible,
+    required this.onClose,
     this.path,
   });
 
   final TerminalController controller;
   final bool visible;
+  final VoidCallback onClose;
 
   /// Folder to inspect instead of the shell's current directory.
   final String? path;
@@ -27,14 +29,21 @@ class GitDrawer extends StatefulWidget {
   State<GitDrawer> createState() => _GitDrawerState();
 }
 
-class _GitDrawerState extends State<GitDrawer> {
+class _GitDrawerState extends State<GitDrawer>
+    with SingleTickerProviderStateMixin {
   static const _exitMarker = '__TERMUP_GIT_EXIT__';
+
+  late final TabController _tabController = TabController(
+    length: 3,
+    vsync: this,
+  );
 
   String _path = '';
   String? _root;
   List<_GitBranch> _branches = const [];
   List<_GitChange> _changes = const [];
   List<String> _remotes = const [];
+  List<_GitRemote> _remoteEntries = const [];
   bool _loading = true;
   bool _remote = false;
   String? _message;
@@ -52,6 +61,12 @@ class _GitDrawerState extends State<GitDrawer> {
     super.initState();
     _path = _targetPath;
     if (widget.visible) _load();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   @override
@@ -127,6 +142,8 @@ class _GitDrawerState extends State<GitDrawer> {
       _root = null;
       _branches = const [];
       _changes = const [];
+      _remotes = const [];
+      _remoteEntries = const [];
     });
 
     try {
@@ -184,7 +201,7 @@ class _GitDrawerState extends State<GitDrawer> {
           '--porcelain=v1',
           '--untracked-files=all',
         ], directory: root),
-        _git(['remote'], directory: root),
+        _git(['remote', '-v'], directory: root),
       ]);
 
       if (!mounted || id != _requestId) return;
@@ -204,9 +221,11 @@ class _GitDrawerState extends State<GitDrawer> {
         _root = root;
         _branches = _parseBranches(results[0].stdout);
         _changes = _stabilizeChanges(_parseChanges(results[1].stdout));
-        _remotes = results[2].exitCode == 0
-            ? _parseRemotes(results[2].stdout)
-            : const [];
+        final remoteEntries = results[2].exitCode == 0
+            ? _parseRemoteEntries(results[2].stdout)
+            : const <_GitRemote>[];
+        _remoteEntries = remoteEntries;
+        _remotes = [for (final remote in remoteEntries) remote.name];
         _loading = false;
       });
     } catch (_) {
@@ -252,13 +271,151 @@ class _GitDrawerState extends State<GitDrawer> {
     return changes;
   }
 
-  List<String> _parseRemotes(String output) {
-    final remotes = <String>[];
+  List<_GitRemote> _parseRemoteEntries(String output) {
+    final order = <String>[];
+    final fetchUrls = <String, String>{};
+    final pushUrls = <String, String>{};
+    final pattern = RegExp(r'^(\S+)\s+(.+?)\s+\((fetch|push)\)\s*$');
     for (final raw in output.split('\n')) {
-      final name = raw.trim();
-      if (name.isNotEmpty) remotes.add(name);
+      final line = raw.trimRight();
+      if (line.isEmpty) continue;
+      final match = pattern.firstMatch(line);
+      if (match == null) continue;
+      final name = match.group(1)!;
+      final url = match.group(2)!.trim();
+      final kind = match.group(3)!;
+      if (!fetchUrls.containsKey(name) && !pushUrls.containsKey(name)) {
+        order.add(name);
+      }
+      if (kind == 'fetch') {
+        fetchUrls[name] = url;
+      } else {
+        pushUrls[name] = url;
+      }
     }
-    return remotes;
+    return [
+      for (final name in order)
+        _GitRemote(
+          name: name,
+          fetchUrl: fetchUrls[name] ?? pushUrls[name] ?? '',
+          pushUrl: pushUrls[name],
+        ),
+    ];
+  }
+
+  String _gitError(_GitResult result, String fallback) {
+    final stderr = result.stderr.trim();
+    if (stderr.isNotEmpty) return stderr;
+    final stdout = result.stdout.trim();
+    return stdout.isEmpty ? fallback : stdout;
+  }
+
+  Future<String?> _saveRemote({
+    _GitRemote? original,
+    required String name,
+    required String url,
+    required String pushUrl,
+  }) async {
+    final root = _root;
+    if (root == null) return 'Repositório indisponível.';
+    final cleanName = name.trim();
+    final cleanUrl = url.trim();
+    final cleanPushUrl = pushUrl.trim();
+    var currentName = original?.name;
+
+    if (original == null) {
+      final result = await _git([
+        'remote',
+        'add',
+        cleanName,
+        cleanUrl,
+      ], directory: root);
+      if (result.exitCode != 0) {
+        return _gitError(result, 'Não foi possível adicionar o remoto.');
+      }
+      currentName = cleanName;
+    } else {
+      if (original.name != cleanName) {
+        final result = await _git([
+          'remote',
+          'rename',
+          original.name,
+          cleanName,
+        ], directory: root);
+        if (result.exitCode != 0) {
+          return _gitError(result, 'Não foi possível renomear o remoto.');
+        }
+        currentName = cleanName;
+      }
+      if (original.fetchUrl != cleanUrl) {
+        final result = await _git([
+          'remote',
+          'set-url',
+          currentName!,
+          cleanUrl,
+        ], directory: root);
+        if (result.exitCode != 0) {
+          return _gitError(
+            result,
+            'Não foi possível atualizar a URL do remoto.',
+          );
+        }
+      }
+    }
+
+    final activeName = currentName;
+    if (activeName == null) return 'Repositório indisponível.';
+    final wantsPush = cleanPushUrl.isNotEmpty && cleanPushUrl != cleanUrl;
+    final hadPush =
+        original?.pushUrl != null && original!.pushUrl != original.fetchUrl;
+    if (wantsPush) {
+      final result = await _git([
+        'config',
+        '--replace-all',
+        'remote.$activeName.pushurl',
+        cleanPushUrl,
+      ], directory: root);
+      if (result.exitCode != 0) {
+        return _gitError(result, 'Não foi possível salvar a URL de push.');
+      }
+    } else if (hadPush) {
+      await _git([
+        'config',
+        '--unset-all',
+        'remote.$activeName.pushurl',
+      ], directory: root);
+    }
+    return null;
+  }
+
+  Future<String?> _deleteRemote(_GitRemote remote) async {
+    final root = _root;
+    if (root == null) return 'Repositório indisponível.';
+    final result = await _git([
+      'remote',
+      'remove',
+      remote.name,
+    ], directory: root);
+    if (result.exitCode == 0) return null;
+    return _gitError(result, 'Não foi possível excluir o remoto.');
+  }
+
+  Future<void> _openRemoteDialog([_GitRemote? remote]) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _RemoteDialog(
+        remote: remote,
+        onSave: (name, url, pushUrl) => _saveRemote(
+          original: remote,
+          name: name,
+          url: url,
+          pushUrl: pushUrl,
+        ),
+        onDelete: remote == null ? null : () => _deleteRemote(remote),
+      ),
+    );
+    if (changed == true && mounted) _load();
   }
 
   Future<void> _showBranch(_GitBranch branch) async {
@@ -280,11 +437,12 @@ class _GitDrawerState extends State<GitDrawer> {
         remotes: _remotes,
         initialRemote: _defaultRemote(branch),
         onCheckout: () => _checkoutBranch(branch),
-        onCreateBranch: (name) => _createBranch(name, branch),
+        onCreateBranch: (name, checkout) =>
+            _createBranch(name, branch, checkout: checkout),
         onPush: (remote, remoteBranch, args) =>
             _pushBranch(branch, remote, remoteBranch, args),
         onPull: _pullBranch,
-        onDelete: () => _deleteBranch(branch),
+        onDelete: (force) => _deleteBranch(branch, force: force),
       ),
       transitionBuilder: (_, animation, _, child) {
         final curved = CurvedAnimation(
@@ -351,15 +509,28 @@ class _GitDrawerState extends State<GitDrawer> {
     return message.isEmpty ? 'Não foi possível puxar a branch.' : message;
   }
 
-  Future<String?> _createBranch(String name, _GitBranch base) async {
+  Future<String?> _createBranch(
+    String name,
+    _GitBranch base, {
+    bool checkout = false,
+  }) async {
     final root = _root;
     if (root == null) return 'Repositório indisponível.';
-    final result = await _git(['branch', name, base.name], directory: root);
+    final result = await _git(
+      checkout
+          ? ['checkout', '-b', name, base.name]
+          : ['branch', name, base.name],
+      directory: root,
+    );
     if (result.exitCode == 0) return null;
     final message = result.stderr.trim().isNotEmpty
         ? result.stderr.trim()
         : result.stdout.trim();
-    return message.isEmpty ? 'Não foi possível criar a branch.' : message;
+    return message.isEmpty
+        ? (checkout
+              ? 'Não foi possível criar e fazer checkout da branch.'
+              : 'Não foi possível criar a branch.')
+        : message;
   }
 
   Future<String?> _checkoutBranch(_GitBranch branch) async {
@@ -375,10 +546,14 @@ class _GitDrawerState extends State<GitDrawer> {
         : message;
   }
 
-  Future<String?> _deleteBranch(_GitBranch branch) async {
+  Future<String?> _deleteBranch(_GitBranch branch, {bool force = false}) async {
     final root = _root;
     if (root == null) return 'Repositório indisponível.';
-    final result = await _git(['branch', '-d', branch.name], directory: root);
+    final result = await _git([
+      'branch',
+      force ? '-D' : '-d',
+      branch.name,
+    ], directory: root);
     if (result.exitCode == 0) return null;
     final message = result.stderr.trim().isNotEmpty
         ? result.stderr.trim()
@@ -586,11 +761,7 @@ class _GitDrawerState extends State<GitDrawer> {
         ),
         child: Row(
           children: [
-            SvgPicture.asset(
-              'assets/icons/git-scm.svg',
-              width: IconSize.base,
-              height: IconSize.base,
-            ),
+            const SvgIcon('assets/icons/git-scm.svg', size: IconSize.base),
             const SizedBox(width: Space.gap),
             Text(
               'GitGUI',
@@ -602,9 +773,9 @@ class _GitDrawerState extends State<GitDrawer> {
             ),
             const Spacer(),
             _GitIconButton(
-              icon: Icons.refresh_rounded,
-              tooltip: 'Atualizar',
-              onTap: _load,
+              icon: Icons.close_rounded,
+              tooltip: 'Fechar',
+              onTap: widget.onClose,
             ),
           ],
         ),
@@ -666,63 +837,323 @@ class _GitDrawerState extends State<GitDrawer> {
       color: context.appColors.surface,
       elevation: 24,
       shadowColor: Colors.black,
-      child: DefaultTabController(
-        length: 2,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            header,
-            Material(
-              color: context.appColors.bg,
-              child: TabBar(
-                indicatorColor: context.appColors.accent,
-                indicatorWeight: 2,
-                indicatorSize: TabBarIndicatorSize.tab,
-                labelColor: context.appColors.text,
-                unselectedLabelColor: context.appColors.muted,
-                dividerColor: context.appColors.line,
-                labelStyle: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w600,
-                ),
-                unselectedLabelStyle: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w500,
-                ),
-                tabs: const [
-                  Tab(text: 'Branches'),
-                  Tab(text: 'Stage'),
-                ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Material(
+            color: context.appColors.bg,
+            child: TabBar(
+              controller: _tabController,
+              indicatorColor: context.appColors.accent,
+              indicatorWeight: 2,
+              indicatorSize: TabBarIndicatorSize.tab,
+              labelColor: context.appColors.text,
+              unselectedLabelColor: context.appColors.muted,
+              dividerColor: context.appColors.line,
+              labelStyle: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w600,
               ),
+              unselectedLabelStyle: TextStyle(
+                fontSize: Type.base,
+                fontWeight: FontWeight.w500,
+              ),
+              tabs: const [
+                Tab(text: 'Branches'),
+                Tab(text: 'Stage'),
+                Tab(text: 'Remotos'),
+              ],
             ),
-            Expanded(
-              child: TabBarView(children: [_branchesView(), _stageView()]),
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [_branchesView(), _stageView(), _remotesView()],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _branchesView() {
-    if (_branches.isEmpty) {
-      return Center(
-        child: Text(
-          'Nenhuma branch',
-          style: TextStyle(fontSize: Type.base, color: context.appColors.muted),
+  String? get _currentBranchName {
+    for (final branch in _branches) {
+      if (branch.isCurrent) return branch.name;
+    }
+    return null;
+  }
+
+  Future<void> _openDownloadDialog() async {
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _DownloadBranchDialog(
+        remotes: _remotes,
+        localBranches: {for (final branch in _branches) branch.name},
+        currentBranch: _currentBranchName,
+        onConfirm: (remote, branch, recreate, checkout) => _downloadBranch(
+          remote: remote,
+          branch: branch,
+          recreate: recreate,
+          checkout: checkout,
         ),
-      );
+      ),
+    );
+    if (changed == true && mounted) await _load();
+  }
+
+  Future<String?> _downloadBranch({
+    required String remote,
+    required String branch,
+    required bool recreate,
+    required bool checkout,
+  }) async {
+    final root = _root;
+    if (root == null) return 'Repositório indisponível.';
+
+    final remoteRef = 'refs/remotes/$remote/$branch';
+    final fetch = await _git(
+      ['fetch', remote, '+refs/heads/$branch:$remoteRef'],
+      directory: root,
+      timeout: const Duration(minutes: 2),
+    );
+    if (fetch.exitCode != 0) {
+      return _gitError(fetch, 'Não foi possível baixar a branch remota.');
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: Space.gap),
-      itemCount: _branches.length,
-      separatorBuilder: (_, _) =>
-          Divider(height: 1, thickness: 1, color: context.appColors.line),
-      itemBuilder: (context, index) {
-        final branch = _branches[index];
-        return _GitBranchRow(branch: branch, onTap: () => _showBranch(branch));
-      },
+    final verify = await _git([
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      remoteRef,
+    ], directory: root);
+    if (verify.exitCode != 0) {
+      return 'A branch "$branch" não existe no remoto "$remote".';
+    }
+
+    final localRef = await _git([
+      'show-ref',
+      '--verify',
+      '--quiet',
+      'refs/heads/$branch',
+    ], directory: root);
+    final localExists = localRef.exitCode == 0;
+
+    var wasCurrent = false;
+    String? previousCommit;
+    if (recreate && localExists) {
+      final head = await _git([
+        'rev-parse',
+        '--abbrev-ref',
+        'HEAD',
+      ], directory: root);
+      final current = head.exitCode == 0 ? head.stdout.trim() : '';
+      wasCurrent = current == branch;
+      final rev = await _git([
+        'rev-parse',
+        'refs/heads/$branch',
+      ], directory: root);
+      if (rev.exitCode == 0) previousCommit = rev.stdout.trim();
+      if (wasCurrent) {
+        final detached = await _git([
+          'checkout',
+          '--detach',
+          remoteRef,
+        ], directory: root);
+        if (detached.exitCode != 0) {
+          return _gitError(
+            detached,
+            'Não foi possível preparar a recriação da branch atual.',
+          );
+        }
+      }
+      final deleted = await _git(['branch', '-D', branch], directory: root);
+      if (deleted.exitCode != 0) {
+        if (wasCurrent) {
+          await _git(['checkout', branch], directory: root);
+        }
+        return _gitError(
+          deleted,
+          'Não foi possível excluir a branch local "$branch".',
+        );
+      }
+    }
+
+    if (recreate || !localExists) {
+      final created = await _git([
+        'branch',
+        '--track',
+        branch,
+        remoteRef,
+      ], directory: root);
+      if (created.exitCode != 0) {
+        if (previousCommit != null && previousCommit.isNotEmpty) {
+          await _git(['branch', branch, previousCommit], directory: root);
+          if (wasCurrent) {
+            await _git(['checkout', branch], directory: root);
+          }
+        }
+        return _gitError(
+          created,
+          'Não foi possível criar a branch local "$branch".',
+        );
+      }
+    }
+
+    if (checkout || wasCurrent) {
+      final result = await _git(['checkout', branch], directory: root);
+      if (result.exitCode != 0) {
+        return _gitError(
+          result,
+          'Não foi possível fazer checkout da branch "$branch".',
+        );
+      }
+    }
+    return null;
+  }
+
+  Widget _branchesView() {
+    final content = _branches.isEmpty
+        ? Center(
+            child: Text(
+              'Nenhuma branch',
+              style: TextStyle(
+                fontSize: Type.base,
+                color: context.appColors.muted,
+              ),
+            ),
+          )
+        : ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: Space.gap),
+            itemCount: _branches.length,
+            separatorBuilder: (_, _) =>
+                Divider(height: 1, thickness: 1, color: context.appColors.line),
+            itemBuilder: (context, index) {
+              final branch = _branches[index];
+              return _GitBranchRow(
+                branch: branch,
+                onTap: () => _showBranch(branch),
+              );
+            },
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: content),
+        Material(
+          color: context.appColors.panel,
+          child: Container(
+            padding: const EdgeInsets.all(Space.pad),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: context.appColors.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _GitDialogButton(
+                    label: 'BAIXAR',
+                    onTap: _openDownloadDialog,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _remotesView() {
+    final list = _remoteEntries.isEmpty
+        ? Center(
+            child: Text(
+              'Nenhum remoto',
+              style: TextStyle(
+                fontSize: Type.base,
+                color: context.appColors.muted,
+              ),
+            ),
+          )
+        : ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: Space.gap),
+            itemCount: _remoteEntries.length,
+            separatorBuilder: (_, _) =>
+                Divider(height: 1, thickness: 1, color: context.appColors.line),
+            itemBuilder: (context, index) {
+              final remote = _remoteEntries[index];
+              return _GitRemoteEntryRow(
+                remote: remote,
+                onTap: () => _openRemoteDialog(remote),
+              );
+            },
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _remotesHeader(),
+        Expanded(child: list),
+        Material(
+          color: context.appColors.panel,
+          child: Container(
+            padding: const EdgeInsets.all(Space.pad),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: context.appColors.line)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _GitDialogButton(
+                    label: 'ADICIONAR',
+                    onTap: () => _openRemoteDialog(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _remotesHeader() {
+    final style = TextStyle(
+      fontSize: Type.base,
+      fontWeight: FontWeight.w600,
+      color: context.appColors.muted,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: Space.gap,
+        vertical: Space.gap,
+      ),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.appColors.line)),
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: IconSize.base),
+          const SizedBox(width: Space.gap),
+          SizedBox(
+            width: _gitRemoteNameColumn,
+            child: Text(
+              'Nome',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          const SizedBox(width: Space.gap),
+          Expanded(
+            child: Text(
+              'URL',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -810,6 +1241,14 @@ class _GitBranch {
   final String name;
   final bool isCurrent;
   final String upstream;
+}
+
+class _GitRemote {
+  const _GitRemote({required this.name, required this.fetchUrl, this.pushUrl});
+
+  final String name;
+  final String fetchUrl;
+  final String? pushUrl;
 }
 
 class _GitChange {
@@ -1114,7 +1553,7 @@ class _BranchDrawer extends StatefulWidget {
   final List<String> remotes;
   final String initialRemote;
   final Future<String?> Function() onCheckout;
-  final Future<String?> Function(String name) onCreateBranch;
+  final Future<String?> Function(String name, bool checkout) onCreateBranch;
   final Future<String?> Function(
     String remote,
     String branch,
@@ -1127,7 +1566,7 @@ class _BranchDrawer extends StatefulWidget {
     List<String> args,
   )
   onPull;
-  final Future<String?> Function() onDelete;
+  final Future<String?> Function(bool force) onDelete;
 
   @override
   State<_BranchDrawer> createState() => _BranchDrawerState();
@@ -1223,12 +1662,12 @@ class _BranchDrawerState extends State<_BranchDrawer> {
   Future<void> _delete() async {
     if (widget.branch.isCurrent || _busy) return;
 
-    final confirmed = await showDialog<bool>(
+    final force = await showDialog<bool>(
       context: context,
       barrierColor: context.appColors.scrim,
       builder: (_) => _ConfirmDeleteBranchDialog(branch: widget.branch.name),
     );
-    if (confirmed != true || !mounted) return;
+    if (force == null || !mounted) return;
 
     setState(() {
       _deleting = true;
@@ -1236,7 +1675,7 @@ class _BranchDrawerState extends State<_BranchDrawer> {
     });
 
     try {
-      final error = await widget.onDelete();
+      final error = await widget.onDelete(force);
       if (!mounted) return;
       if (error != null) {
         setState(() {
@@ -1452,7 +1891,7 @@ class _NewBranchDialog extends StatefulWidget {
   const _NewBranchDialog({required this.base, required this.onCreate});
 
   final String base;
-  final Future<String?> Function(String name) onCreate;
+  final Future<String?> Function(String name, bool checkout) onCreate;
 
   @override
   State<_NewBranchDialog> createState() => _NewBranchDialogState();
@@ -1460,6 +1899,7 @@ class _NewBranchDialog extends StatefulWidget {
 
 class _NewBranchDialogState extends State<_NewBranchDialog> {
   final TextEditingController _name = TextEditingController();
+  bool _checkout = false;
   bool _saving = false;
   String? _error;
 
@@ -1491,7 +1931,7 @@ class _NewBranchDialogState extends State<_NewBranchDialog> {
     });
 
     try {
-      final message = await widget.onCreate(name);
+      final message = await widget.onCreate(name, _checkout);
       if (!mounted) return;
       if (message != null) {
         setState(() {
@@ -1606,6 +2046,14 @@ class _NewBranchDialogState extends State<_NewBranchDialog> {
                     ),
                     decoration: _input('nome-da-branch'),
                   ),
+                  const SizedBox(height: Space.pad),
+                  _GitCheckboxRow(
+                    label: 'Executar checkout',
+                    value: _checkout,
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() => _checkout = value),
+                  ),
                   if (_error != null) ...[
                     const SizedBox(height: Space.pad),
                     Text(
@@ -1649,10 +2097,19 @@ class _NewBranchDialogState extends State<_NewBranchDialog> {
   }
 }
 
-class _ConfirmDeleteBranchDialog extends StatelessWidget {
+class _ConfirmDeleteBranchDialog extends StatefulWidget {
   const _ConfirmDeleteBranchDialog({required this.branch});
 
   final String branch;
+
+  @override
+  State<_ConfirmDeleteBranchDialog> createState() =>
+      _ConfirmDeleteBranchDialogState();
+}
+
+class _ConfirmDeleteBranchDialogState
+    extends State<_ConfirmDeleteBranchDialog> {
+  bool _force = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1686,14 +2143,36 @@ class _ConfirmDeleteBranchDialog extends StatelessWidget {
             Divider(height: 1, thickness: 1, color: context.appColors.line),
             Padding(
               padding: const EdgeInsets.all(Space.pad),
-              child: Text(
-                'Remover a branch "$branch"? Ela só será removida se já estiver '
-                'mesclada.',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  height: 1.5,
-                  color: context.appColors.text,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Remover a branch "${widget.branch}"? Ela só será removida '
+                    'se já estiver mesclada.',
+                    style: TextStyle(
+                      fontSize: Type.base,
+                      height: 1.5,
+                      color: context.appColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: Space.pad),
+                  _GitCheckboxRow(
+                    label: 'Forçar exclusão',
+                    value: _force,
+                    onChanged: (value) => setState(() => _force = value),
+                  ),
+                  if (_force) ...[
+                    const SizedBox(height: Space.gap),
+                    Text(
+                      'A branch será apagada mesmo com commits não mesclados.',
+                      style: TextStyle(
+                        fontSize: Type.base - 2,
+                        height: 1.4,
+                        color: context.appColors.danger,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
@@ -1705,14 +2184,14 @@ class _ConfirmDeleteBranchDialog extends StatelessWidget {
                   Expanded(
                     child: _GitDialogButton(
                       label: 'CANCELAR',
-                      onTap: () => Navigator.of(context).pop(false),
+                      onTap: () => Navigator.of(context).pop(),
                     ),
                   ),
                   const SizedBox(width: Space.gap),
                   Expanded(
                     child: _GitDialogButton(
                       label: 'EXCLUIR',
-                      onTap: () => Navigator.of(context).pop(true),
+                      onTap: () => Navigator.of(context).pop(_force),
                     ),
                   ),
                 ],
@@ -2623,6 +3102,899 @@ class _GitDialogButton extends StatelessWidget {
             mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
           ),
       child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
+}
+
+const double _gitRemoteNameColumn = 140;
+
+class _GitRemoteEntryRow extends StatelessWidget {
+  const _GitRemoteEntryRow({required this.remote, required this.onTap});
+
+  final _GitRemote remote;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pushUrl = remote.pushUrl;
+    final showPush =
+        pushUrl != null && pushUrl.isNotEmpty && pushUrl != remote.fetchUrl;
+    final tooltip = showPush
+        ? '${remote.name}\nfetch: ${remote.fetchUrl}\npush: $pushUrl'
+        : '${remote.name}\n${remote.fetchUrl}';
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        onTap: onTap,
+        mouseCursor: SystemMouseCursors.click,
+        hoverColor: context.appColors.hover,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(
+            horizontal: Space.gap,
+            vertical: 4,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.cloud_outlined,
+                size: IconSize.base,
+                color: context.appColors.muted,
+              ),
+              const SizedBox(width: Space.gap),
+              SizedBox(
+                width: _gitRemoteNameColumn,
+                child: Text(
+                  remote.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    height: 1.2,
+                    fontFamily: Palette.mono,
+                    fontWeight: FontWeight.w600,
+                    color: context.appColors.text,
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.gap),
+              Expanded(
+                child: Text(
+                  remote.fetchUrl,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Type.base,
+                    height: 1.2,
+                    fontFamily: Palette.mono,
+                    color: context.appColors.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RemoteDialog extends StatefulWidget {
+  const _RemoteDialog({this.remote, required this.onSave, this.onDelete});
+
+  final _GitRemote? remote;
+  final Future<String?> Function(String name, String url, String pushUrl)
+  onSave;
+  final Future<String?> Function()? onDelete;
+
+  @override
+  State<_RemoteDialog> createState() => _RemoteDialogState();
+}
+
+class _RemoteDialogState extends State<_RemoteDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.remote?.name ?? '',
+  );
+  late final TextEditingController _url = TextEditingController(
+    text: widget.remote?.fetchUrl ?? '',
+  );
+  late final TextEditingController _pushUrl = TextEditingController(
+    text:
+        widget.remote?.pushUrl != null &&
+            widget.remote!.pushUrl != widget.remote!.fetchUrl
+        ? widget.remote!.pushUrl!
+        : '',
+  );
+  bool _saving = false;
+  bool _deleting = false;
+  String? _error;
+
+  bool get _busy => _saving || _deleting;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _url.dispose();
+    _pushUrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final name = _name.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Informe um nome.');
+      return;
+    }
+    if (name.startsWith('-')) {
+      setState(() => _error = 'O nome não pode começar com "-".');
+      return;
+    }
+    if (RegExp(r'\s').hasMatch(name)) {
+      setState(() => _error = 'O nome não pode conter espaços.');
+      return;
+    }
+    final url = _url.text.trim();
+    if (url.isEmpty) {
+      setState(() => _error = 'Informe a URL do remoto.');
+      return;
+    }
+    if (url.startsWith('-')) {
+      setState(() => _error = 'A URL não pode começar com "-".');
+      return;
+    }
+    final pushUrl = _pushUrl.text.trim();
+    if (pushUrl.startsWith('-')) {
+      setState(() => _error = 'A URL de push não pode começar com "-".');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final message = await widget.onSave(name, url, pushUrl);
+      if (!mounted) return;
+      if (message != null) {
+        setState(() {
+          _saving = false;
+          _error = message;
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Não foi possível salvar o remoto.';
+      });
+    }
+  }
+
+  Future<void> _delete() async {
+    final remote = widget.remote;
+    final onDelete = widget.onDelete;
+    if (remote == null || onDelete == null || _busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: context.appColors.scrim,
+      builder: (_) => _ConfirmDeleteRemoteDialog(remoteName: remote.name),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    try {
+      final message = await onDelete();
+      if (!mounted) return;
+      if (message != null) {
+        setState(() {
+          _deleting = false;
+          _error = message;
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _deleting = false;
+        _error = 'Não foi possível excluir o remoto.';
+      });
+    }
+  }
+
+  InputDecoration _input(String hint) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: BorderSide(color: context.appColors.line),
+    );
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: context.appColors.panel,
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: Type.base,
+        fontFamily: Palette.mono,
+        color: context.appColors.muted.withValues(alpha: 0.45),
+      ),
+      contentPadding: const EdgeInsets.all(Space.pad),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: context.appColors.accent),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: Type.base,
+        fontWeight: FontWeight.w600,
+        color: context.appColors.muted,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.remote != null;
+    final textStyle = TextStyle(
+      fontSize: Type.base,
+      fontFamily: Palette.mono,
+      color: context.appColors.text,
+    );
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: context.appColors.bg,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                editing ? 'Editar Remoto' : 'Novo Remoto',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _fieldLabel('Nome'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _name,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      style: textStyle,
+                      decoration: _input('ex.: origin'),
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _fieldLabel('URL (fetch)'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _url,
+                      textInputAction: TextInputAction.next,
+                      style: textStyle,
+                      decoration: _input(
+                        'ex.: git@github.com:usuario/repo.git',
+                      ),
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _fieldLabel('URL de push (opcional)'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _pushUrl,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _save(),
+                      style: textStyle,
+                      decoration: _input(
+                        'Deixe vazio para usar a URL de fetch',
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          height: 1.4,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Container(
+              color: context.appColors.panel,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  if (editing) ...[
+                    Expanded(
+                      child: _GitDialogButton(
+                        label: _deleting ? 'EXCLUINDO' : 'EXCLUIR',
+                        onTap: _busy ? null : _delete,
+                      ),
+                    ),
+                    const SizedBox(width: Space.gap),
+                  ],
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'CANCELAR',
+                      onTap: _busy ? null : () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: _saving
+                          ? 'SALVANDO'
+                          : (editing ? 'SALVAR' : 'ADICIONAR'),
+                      onTap: _busy ? null : _save,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfirmDeleteRemoteDialog extends StatelessWidget {
+  const _ConfirmDeleteRemoteDialog({required this.remoteName});
+
+  final String remoteName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: context.appColors.bg,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Excluir Remote',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Remover o remoto "$remoteName" deste repositório?',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  height: 1.5,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Container(
+              color: context.appColors.panel,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(false),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'EXCLUIR',
+                      onTap: () => Navigator.of(context).pop(true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DownloadBranchDialog extends StatefulWidget {
+  const _DownloadBranchDialog({
+    required this.remotes,
+    required this.localBranches,
+    required this.currentBranch,
+    required this.onConfirm,
+  });
+
+  final List<String> remotes;
+  final Set<String> localBranches;
+  final String? currentBranch;
+  final Future<String?> Function(
+    String remote,
+    String branch,
+    bool recreate,
+    bool checkout,
+  )
+  onConfirm;
+
+  @override
+  State<_DownloadBranchDialog> createState() => _DownloadBranchDialogState();
+}
+
+class _DownloadBranchDialogState extends State<_DownloadBranchDialog> {
+  late String _remote = widget.remotes.isEmpty ? '' : widget.remotes.first;
+  final TextEditingController _branch = TextEditingController();
+  bool _recreate = false;
+  bool _checkout = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _branch.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    if (widget.remotes.isEmpty) {
+      setState(() => _error = 'Nenhum remoto configurado neste repositório.');
+      return;
+    }
+    if (_remote.isEmpty) {
+      setState(() => _error = 'Selecione um remoto.');
+      return;
+    }
+    final branch = _branch.text.trim();
+    if (branch.isEmpty) {
+      setState(() => _error = 'Informe o nome da branch.');
+      return;
+    }
+    if (branch.startsWith('-')) {
+      setState(() => _error = 'O nome não pode começar com "-".');
+      return;
+    }
+    if (RegExp(r'\s').hasMatch(branch)) {
+      setState(() => _error = 'O nome não pode conter espaços.');
+      return;
+    }
+    if (_recreate && widget.localBranches.contains(branch)) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierColor: context.appColors.scrim,
+        builder: (_) => _ConfirmRecreateBranchDialog(
+          branchName: branch,
+          isCurrent: widget.currentBranch == branch,
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final message = await widget.onConfirm(
+        _remote,
+        branch,
+        _recreate,
+        _checkout,
+      );
+      if (!mounted) return;
+      if (message != null) {
+        setState(() {
+          _saving = false;
+          _error = message;
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Não foi possível baixar a branch.';
+      });
+    }
+  }
+
+  InputDecoration _input(String hint) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Corner.radius),
+      borderSide: BorderSide(color: context.appColors.line),
+    );
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: context.appColors.panel,
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: Type.base,
+        fontFamily: Palette.mono,
+        color: context.appColors.muted.withValues(alpha: 0.45),
+      ),
+      contentPadding: const EdgeInsets.all(Space.pad),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: border.copyWith(
+        borderSide: BorderSide(color: context.appColors.accent),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: Type.base,
+        fontWeight: FontWeight.w600,
+        color: context.appColors.muted,
+      ),
+    );
+  }
+
+  Widget _remoteList() {
+    if (widget.remotes.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(Space.pad),
+        decoration: BoxDecoration(
+          color: context.appColors.panel,
+          borderRadius: BorderRadius.circular(Corner.radius),
+          border: Border.all(color: context.appColors.line),
+        ),
+        child: Text(
+          'Nenhum remoto configurado neste repositório.',
+          style: TextStyle(
+            fontSize: Type.base,
+            height: 1.4,
+            color: context.appColors.muted,
+          ),
+        ),
+      );
+    }
+    return Container(
+      decoration: BoxDecoration(
+        color: context.appColors.panel,
+        borderRadius: BorderRadius.circular(Corner.radius),
+        border: Border.all(color: context.appColors.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < widget.remotes.length; i++) ...[
+            _GitRemoteRow(
+              name: widget.remotes[i],
+              selected: _remote == widget.remotes[i],
+              onTap: _saving
+                  ? () {}
+                  : () => setState(() => _remote = widget.remotes[i]),
+            ),
+            if (i < widget.remotes.length - 1)
+              Divider(height: 1, thickness: 1, color: context.appColors.line),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: context.appColors.bg,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Baixar Branch',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _fieldLabel('Remoto'),
+                    const SizedBox(height: Space.gap),
+                    _remoteList(),
+                    const SizedBox(height: Space.pad),
+                    _fieldLabel('Branch'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _branch,
+                      autofocus: true,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(),
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontFamily: Palette.mono,
+                        color: context.appColors.text,
+                      ),
+                      decoration: _input('nome-da-branch'),
+                    ),
+                    const SizedBox(height: Space.pad),
+                    _GitCheckboxRow(
+                      label: 'Recriar branch',
+                      value: _recreate,
+                      onChanged: _saving
+                          ? null
+                          : (value) => setState(() => _recreate = value),
+                    ),
+                    if (_recreate) ...[
+                      const SizedBox(height: Space.gap),
+                      Text(
+                        'A branch local será apagada e recriada a partir da '
+                        'branch remota.',
+                        style: TextStyle(
+                          fontSize: Type.base - 2,
+                          height: 1.4,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: Space.gap),
+                    _GitCheckboxRow(
+                      label: 'Executar checkout',
+                      value: _checkout,
+                      onChanged: _saving
+                          ? null
+                          : (value) => setState(() => _checkout = value),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          height: 1.4,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Container(
+              color: context.appColors.panel,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'CANCELAR',
+                      onTap: _saving ? null : () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: _saving ? 'BAIXANDO' : 'BAIXAR',
+                      onTap: _saving ? null : _submit,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GitCheckboxRow extends StatelessWidget {
+  const _GitCheckboxRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onChanged != null;
+    return InkWell(
+      onTap: enabled ? () => onChanged!(!value) : null,
+      mouseCursor: enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      borderRadius: BorderRadius.circular(Corner.radius),
+      hoverColor: context.appColors.hover,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Checkbox(
+                value: value,
+                onChanged: enabled ? (v) => onChanged!(v ?? false) : null,
+                mouseCursor: SystemMouseCursors.click,
+                activeColor: context.appColors.accent,
+                checkColor: context.appColors.bg,
+                side: BorderSide(color: context.appColors.line, width: 2),
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: Space.gap),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: enabled
+                      ? context.appColors.text
+                      : context.appColors.muted,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ConfirmRecreateBranchDialog extends StatelessWidget {
+  const _ConfirmRecreateBranchDialog({
+    required this.branchName,
+    required this.isCurrent,
+  });
+
+  final String branchName;
+  final bool isCurrent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.all(Space.gap),
+      backgroundColor: context.appColors.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: context.appColors.bg,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'Recriar Branch',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Padding(
+              padding: const EdgeInsets.all(Space.pad),
+              child: Text(
+                'A branch local "$branchName" será apagada e recriada a partir '
+                'da branch remota'
+                '${isCurrent ? ' (você voltará para ela após a recriação)' : ''}. '
+                'Commits locais que não foram enviados podem ser perdidos.',
+                style: TextStyle(
+                  fontSize: Type.base,
+                  height: 1.5,
+                  color: context.appColors.text,
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: context.appColors.line),
+            Container(
+              color: context.appColors.panel,
+              padding: const EdgeInsets.all(Space.pad),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'CANCELAR',
+                      onTap: () => Navigator.of(context).pop(false),
+                    ),
+                  ),
+                  const SizedBox(width: Space.gap),
+                  Expanded(
+                    child: _GitDialogButton(
+                      label: 'RECRIAR',
+                      onTap: () => Navigator.of(context).pop(true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

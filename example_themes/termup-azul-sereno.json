@@ -1,0 +1,18 @@
+{
+  "id": "termup-azul-sereno",
+  "name": "Azul Sereno",
+  "colors": {
+    "background": "#141A21",
+    "panel": "#1A212A",
+    "tabBar": "#141A21",
+    "tabHover": "#222B36",
+    "barHover": "#202933",
+    "surface": "#1D252F",
+    "hover": "#242E3A",
+    "line": "#303D4B",
+    "text": "#D6DEE7",
+    "muted": "#8B99A8",
+    "accent": "#85A7C4",
+    "danger": "#C98F91"
+  }
+}

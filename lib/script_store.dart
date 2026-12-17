@@ -21,6 +21,7 @@ class ScriptEntry {
     required this.name,
     required this.path,
     this.context = RunContext.pwd,
+    this.environment = const {},
   });
 
   final String id;
@@ -30,17 +31,26 @@ class ScriptEntry {
   /// Execution context chosen for this entry.
   final RunContext context;
 
+  /// Extra environment variables applied only while the script runs.
+  final Map<String, String> environment;
+
   String get fileName => p.basename(path);
 
   /// Lower-case extension, including the dot (`.sh`), or an empty string.
   String get extension => p.extension(path).toLowerCase();
 
-  ScriptEntry copyWith({String? name, String? path, RunContext? context}) {
+  ScriptEntry copyWith({
+    String? name,
+    String? path,
+    RunContext? context,
+    Map<String, String>? environment,
+  }) {
     return ScriptEntry(
       id: id,
       name: name ?? this.name,
       path: path ?? this.path,
       context: context ?? this.context,
+      environment: Map.unmodifiable(environment ?? this.environment),
     );
   }
 
@@ -49,6 +59,7 @@ class ScriptEntry {
     'name': name,
     'path': path,
     'context': context == RunContext.pwd ? 'pwd' : 'script',
+    'environment': environment,
   };
 
   static ScriptEntry? tryParse(Object? raw) {
@@ -62,11 +73,23 @@ class ScriptEntry {
       'script' || 'scriptDirectory' => RunContext.scriptDirectory,
       _ => RunContext.pwd,
     };
+    final environment = <String, String>{};
+    final rawEnvironment = raw['environment'];
+    if (rawEnvironment is Map) {
+      for (final entry in rawEnvironment.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key is! String || value is! String) continue;
+        if (!isValidEnvName(key)) continue;
+        environment[key] = value;
+      }
+    }
     return ScriptEntry(
       id: id,
       name: name.trim(),
       path: path.trim(),
       context: context,
+      environment: Map.unmodifiable(environment),
     );
   }
 
@@ -76,11 +99,25 @@ class ScriptEntry {
       other.id == id &&
       other.name == name &&
       other.path == path &&
-      other.context == context;
+      other.context == context &&
+      mapEquals(other.environment, environment);
 
   @override
-  int get hashCode => Object.hash(id, name, path, context);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    path,
+    context,
+    Object.hashAllUnordered(
+      environment.entries.map((entry) => Object.hash(entry.key, entry.value)),
+    ),
+  );
 }
+
+final RegExp _envNamePattern = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+/// Whether [name] can safely be emitted as a POSIX/PowerShell variable name.
+bool isValidEnvName(String name) => _envNamePattern.hasMatch(name);
 
 String defaultHomeDirectory() {
   final env = Platform.environment;
@@ -204,12 +241,14 @@ class ScriptStore extends ChangeNotifier {
     required String name,
     required String path,
     RunContext context = RunContext.pwd,
+    Map<String, String> environment = const {},
   }) async {
     final entry = ScriptEntry(
       id: _newId(),
       name: name.trim(),
       path: expandScriptPath(path),
       context: context,
+      environment: Map.unmodifiable(environment),
     );
     _entries = _sorted([..._entries, entry]);
     await _persist();
@@ -223,6 +262,7 @@ class ScriptStore extends ChangeNotifier {
       name: entry.name.trim(),
       path: expandScriptPath(entry.path),
       context: entry.context,
+      environment: Map.unmodifiable(entry.environment),
     );
     _entries = _sorted([
       for (final current in _entries)

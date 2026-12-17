@@ -8,6 +8,7 @@ import 'clipboard_store.dart';
 import 'file_transfer.dart';
 import 'interface_theme.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'ssh_session.dart';
 import 'terminal_controller.dart';
 
 /// Right-side drawer listing the file clipboard and pasting items into
@@ -79,16 +80,35 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
 
   Future<void> _paste(ClipboardItem item) async {
     if (_busy) return;
-    if (item.remote != widget.remote) {
-      _setFeedback(
-        'Não é possível transferir itens entre o computador local e o SSH.',
-        error: true,
-      );
-      return;
+    final sameContext = item.remote == widget.remote;
+    SshSession? sourceSession;
+    SshSession? destinationSession;
+    if (!sameContext) {
+      if (!item.remote && widget.remote) {
+        destinationSession = widget.controller.sshSession;
+        if (destinationSession == null) {
+          _setFeedback(
+            'Transferências entre local e SSH exigem uma conexão SSH direta.',
+            error: true,
+          );
+          return;
+        }
+      } else {
+        sourceSession = item.sshSession;
+        if (sourceSession == null || sourceSession.isClosed) {
+          _setFeedback(
+            'A sessão SSH de origem não está mais disponível.',
+            error: true,
+          );
+          return;
+        }
+      }
     }
 
     final directory = widget.directory;
-    if (item.isDirectory && _isSameOrInside(item.path, directory)) {
+    if (sameContext &&
+        item.isDirectory &&
+        _isSameOrInside(item.path, directory)) {
       _setFeedback(
         'Não é possível copiar ou mover uma pasta para dentro dela mesma.',
         error: true,
@@ -99,9 +119,11 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
     var destination = widget.remote
         ? p.posix.join(directory, item.name)
         : p.join(directory, item.name);
-    final samePath = widget.remote
-        ? p.posix.normalize(item.path) == p.posix.normalize(destination)
-        : p.normalize(item.path) == p.normalize(destination);
+    final samePath =
+        sameContext &&
+        (widget.remote
+            ? p.posix.normalize(item.path) == p.posix.normalize(destination)
+            : p.normalize(item.path) == p.normalize(destination));
     var overwrite = false;
 
     if (samePath) {
@@ -153,36 +175,62 @@ class _ClipboardDrawerState extends State<ClipboardDrawer> {
     });
     try {
       if (item.operation == ClipboardOperation.move) {
-        if (widget.remote) {
-          await moveRemotePath(
-            widget.controller,
+        if (sameContext) {
+          if (widget.remote) {
+            await moveRemotePath(
+              widget.controller,
+              item.path,
+              destination,
+              overwrite: overwrite,
+            );
+          } else {
+            await moveLocalPath(item.path, destination, overwrite: overwrite);
+          }
+        } else if (!item.remote && widget.remote) {
+          await moveLocalToRemotePath(
+            destinationSession!,
             item.path,
             destination,
             overwrite: overwrite,
           );
         } else {
-          await moveLocalPath(item.path, destination, overwrite: overwrite);
+          await moveRemoteToLocalPath(
+            sourceSession!,
+            item.path,
+            destination,
+            overwrite: overwrite,
+          );
         }
         widget.store.remove(item);
         widget.onChanged?.call();
-        if (mounted) {
-          _setFeedback('${item.name} movido para ${widget.directory}.');
-        }
       } else {
-        if (widget.remote) {
-          await copyRemotePath(
-            widget.controller,
+        if (sameContext) {
+          if (widget.remote) {
+            await copyRemotePath(
+              widget.controller,
+              item.path,
+              destination,
+              overwrite: overwrite,
+            );
+          } else {
+            await copyLocalPath(item.path, destination, overwrite: overwrite);
+          }
+        } else if (!item.remote && widget.remote) {
+          await copyLocalToRemotePath(
+            destinationSession!,
             item.path,
             destination,
             overwrite: overwrite,
           );
         } else {
-          await copyLocalPath(item.path, destination, overwrite: overwrite);
+          await copyRemoteToLocalPath(
+            sourceSession!,
+            item.path,
+            destination,
+            overwrite: overwrite,
+          );
         }
         widget.onChanged?.call();
-        if (mounted) {
-          _setFeedback('${item.name} copiado para ${widget.directory}.');
-        }
       }
     } catch (_) {
       if (!mounted) return;

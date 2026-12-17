@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
@@ -45,11 +46,13 @@ class ScriptDrawer extends StatefulWidget {
     required this.store,
     required this.visible,
     required this.onRun,
+    required this.onClose,
   });
 
   final ScriptStore store;
   final bool visible;
   final ValueChanged<ScriptEntry> onRun;
+  final VoidCallback onClose;
 
   @override
   State<ScriptDrawer> createState() => _ScriptDrawerState();
@@ -99,6 +102,23 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
         children: [
           _header(),
           Expanded(child: _body()),
+          Divider(height: 1, thickness: 1, color: context.appColors.line),
+          Material(
+            color: context.appColors.panel,
+            child: Container(
+              padding: const EdgeInsets.all(Space.pad),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: context.appColors.line)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _DialogButton(label: 'ADICIONAR', onTap: _create),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -135,9 +155,9 @@ class _ScriptDrawerState extends State<ScriptDrawer> {
             ),
             const Spacer(),
             _HeaderIconButton(
-              icon: Icons.add_rounded,
-              tooltip: 'Criar Automação',
-              onTap: _create,
+              icon: Icons.close_rounded,
+              tooltip: 'Fechar',
+              onTap: widget.onClose,
             ),
           ],
         ),
@@ -400,15 +420,68 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
   );
   final FocusNode _pathFocus = FocusNode();
   late RunContext _context = widget.initial?.context ?? RunContext.pwd;
+  final List<_EnvPair> _allEnvPairs = [];
+  final List<_EnvPair> _envPairs = [];
   String? _error;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final environment = widget.initial?.environment ?? const {};
+    for (final entry in environment.entries) {
+      final pair = _EnvPair(entry.key, entry.value);
+      _allEnvPairs.add(pair);
+      _envPairs.add(pair);
+    }
+    final empty = _EnvPair('', '');
+    _allEnvPairs.add(empty);
+    _envPairs.add(empty);
+  }
+
+  Future<void> _pickScriptFile() async {
+    final file = await openFile();
+    if (file == null || !mounted) return;
+    setState(() => _path.text = file.path);
+  }
 
   @override
   void dispose() {
     _name.dispose();
     _path.dispose();
     _pathFocus.dispose();
+    for (final pair in _allEnvPairs) {
+      pair.dispose();
+    }
     super.dispose();
+  }
+
+  bool _envPairIsEmpty(_EnvPair pair) =>
+      pair.key.text.trim().isEmpty && pair.value.text.isEmpty;
+
+  void _onEnvChanged() {
+    var changed = false;
+    if (_envPairs.isEmpty || !_envPairIsEmpty(_envPairs.last)) {
+      final empty = _EnvPair('', '');
+      _allEnvPairs.add(empty);
+      _envPairs.add(empty);
+      changed = true;
+    }
+    final trailing = _envPairs.last;
+    final kept = <_EnvPair>[];
+    for (final pair in _envPairs) {
+      if (!identical(pair, trailing) && _envPairIsEmpty(pair)) {
+        changed = true;
+      } else {
+        kept.add(pair);
+      }
+    }
+    if (changed) {
+      _envPairs
+        ..clear()
+        ..addAll(kept);
+      setState(() {});
+    }
   }
 
   void _fail(String message) {
@@ -464,6 +537,23 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
       return _fail('arquivo não encontrado');
     }
 
+    final environment = <String, String>{};
+    for (final pair in _envPairs) {
+      final key = pair.key.text.trim();
+      final value = pair.value.text;
+      if (key.isEmpty && value.isEmpty) continue;
+      if (key.isEmpty) {
+        return _fail('informe o nome da variável de ambiente');
+      }
+      if (!isValidEnvName(key)) {
+        return _fail('nome de variável inválido: $key');
+      }
+      if (environment.containsKey(key)) {
+        return _fail('variável de ambiente repetida: $key');
+      }
+      environment[key] = value;
+    }
+
     final currentId = widget.initial?.id;
     for (final entry in widget.store.entries) {
       if (entry.id == currentId) continue;
@@ -482,10 +572,20 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
 
     try {
       if (widget.initial == null) {
-        await widget.store.create(name: name, path: path, context: _context);
+        await widget.store.create(
+          name: name,
+          path: path,
+          context: _context,
+          environment: environment,
+        );
       } else {
         await widget.store.update(
-          widget.initial!.copyWith(name: name, path: path, context: _context),
+          widget.initial!.copyWith(
+            name: name,
+            path: path,
+            context: _context,
+            environment: environment,
+          ),
         );
       }
       if (mounted) Navigator.of(context).pop();
@@ -537,7 +637,7 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
         side: BorderSide(color: context.appColors.line),
       ),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
+        constraints: const BoxConstraints(maxWidth: 720, maxHeight: 720),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -555,59 +655,110 @@ class _ScriptFormDialogState extends State<_ScriptFormDialog> {
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Padding(
-              padding: const EdgeInsets.all(Space.pad),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _FieldLabel('Nome'),
-                  const SizedBox(height: Space.gap),
-                  TextField(
-                    controller: _name,
-                    autofocus: true,
-                    textInputAction: TextInputAction.next,
-                    onSubmitted: (_) => _pathFocus.requestFocus(),
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      fontFamily: Palette.mono,
-                      color: context.appColors.text,
-                    ),
-                    decoration: _input('ex.: deploy'),
-                  ),
-                  const SizedBox(height: Space.pad),
-                  const _FieldLabel('Caminho'),
-                  const SizedBox(height: Space.gap),
-                  TextField(
-                    controller: _path,
-                    focusNode: _pathFocus,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _save(),
-                    style: TextStyle(
-                      fontSize: Type.base,
-                      fontFamily: Palette.mono,
-                      color: context.appColors.text,
-                    ),
-                    decoration: _input('/home/eu/bin/deploy.sh'),
-                  ),
-                  const SizedBox(height: Space.pad),
-                  const _FieldLabel('Contexto'),
-                  const SizedBox(height: Space.gap),
-                  _ContextSelect(
-                    value: _context,
-                    onChanged: (value) => setState(() => _context = value),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: Space.pad),
-                    Text(
-                      _error!,
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(Space.pad),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _FieldLabel('Nome'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _name,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => _pathFocus.requestFocus(),
                       style: TextStyle(
                         fontSize: Type.base,
-                        color: context.appColors.danger,
+                        fontFamily: Palette.mono,
+                        color: context.appColors.text,
+                      ),
+                      decoration: _input('ex.: deploy'),
+                    ),
+                    const SizedBox(height: Space.pad),
+                    const _FieldLabel('Caminho'),
+                    const SizedBox(height: Space.gap),
+                    TextField(
+                      controller: _path,
+                      focusNode: _pathFocus,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _save(),
+                      style: TextStyle(
+                        fontSize: Type.base,
+                        fontFamily: Palette.mono,
+                        color: context.appColors.text,
+                      ),
+                      decoration: _input('/home/eu/bin/deploy.sh').copyWith(
+                        suffixIcon: _HeaderIconButton(
+                          icon: Icons.folder_open_rounded,
+                          tooltip: 'Selecionar script',
+                          onTap: _pickScriptFile,
+                        ),
+                        suffixIconConstraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
                       ),
                     ),
+                    const SizedBox(height: Space.pad),
+                    const _FieldLabel('Variáveis de ambiente'),
+                    const SizedBox(height: Space.gap),
+                    for (var index = 0; index < _envPairs.length; index++)
+                      Padding(
+                        key: ObjectKey(_envPairs[index]),
+                        padding: const EdgeInsets.only(bottom: Space.gap),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: TextField(
+                                controller: _envPairs[index].key,
+                                onChanged: (_) => _onEnvChanged(),
+                                style: TextStyle(
+                                  fontSize: Type.base,
+                                  fontFamily: Palette.mono,
+                                  color: context.appColors.text,
+                                ),
+                                decoration: _input('NOME'),
+                              ),
+                            ),
+                            const SizedBox(width: Space.gap),
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: _envPairs[index].value,
+                                onChanged: (_) => _onEnvChanged(),
+                                style: TextStyle(
+                                  fontSize: Type.base,
+                                  fontFamily: Palette.mono,
+                                  color: context.appColors.text,
+                                ),
+                                decoration: _input('valor'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(height: Space.pad),
+                    const _FieldLabel('Contexto'),
+                    const SizedBox(height: Space.gap),
+                    _ContextSelect(
+                      value: _context,
+                      onChanged: (value) => setState(() => _context = value),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: Space.pad),
+                      Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: Type.base,
+                          color: context.appColors.danger,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             Divider(height: 1, thickness: 1, color: context.appColors.line),
@@ -753,16 +904,8 @@ class _ContextSelect extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const options = <(RunContext, IconData, String)>[
-      (
-        RunContext.pwd,
-        Icons.terminal_rounded,
-        'Executa no diretório atual do shell',
-      ),
-      (
-        RunContext.scriptDirectory,
-        Icons.folder_outlined,
-        'Executa dentro da pasta da automação',
-      ),
+      (RunContext.pwd, Icons.terminal_rounded, 'Executar no shell'),
+      (RunContext.scriptDirectory, Icons.folder_outlined, 'Executar na pasta'),
     ];
 
     return Container(
@@ -924,5 +1067,19 @@ class _DialogButton extends StatelessWidget {
           ),
       child: Text(label),
     );
+  }
+}
+
+class _EnvPair {
+  _EnvPair(String key, String value)
+    : key = TextEditingController(text: key),
+      value = TextEditingController(text: value);
+
+  final TextEditingController key;
+  final TextEditingController value;
+
+  void dispose() {
+    key.dispose();
+    value.dispose();
   }
 }

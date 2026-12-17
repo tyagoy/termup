@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import 'package:yaml_edit/yaml_edit.dart';
@@ -11,6 +10,7 @@ import 'package:yaml_edit/yaml_edit.dart';
 import 'file_content.dart';
 import 'interface_theme.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
+import 'svg_icon.dart';
 import 'terminal_controller.dart';
 
 /// Right-side drawer that reads and runs a Docker Compose file.
@@ -391,9 +391,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
     await _run(['up', '-d', ...names], label: 'Executar selecionados');
   }
 
-  Future<void> _runOne(String name) =>
-      _run(['up', '-d', name], label: 'Executar $name');
-
   Future<void> _stopSelected() async {
     final names = _selectedNames;
     if (names.isEmpty) {
@@ -588,11 +585,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
         ),
         child: Row(
           children: [
-            SvgPicture.asset(
-              'assets/icons/docker.svg',
-              width: IconSize.base,
-              height: IconSize.base,
-            ),
+            const SvgIcon('assets/icons/docker.svg', size: IconSize.base),
             const SizedBox(width: Space.gap),
             Expanded(
               child: Text(
@@ -755,6 +748,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
               value: _selectionValue,
               tristate: true,
               onChanged: _toggleAll,
+              mouseCursor: SystemMouseCursors.click,
               activeColor: context.appColors.accent,
               checkColor: context.appColors.bg,
               side: BorderSide(color: context.appColors.line, width: 2),
@@ -817,6 +811,7 @@ class _DockerDrawerState extends State<DockerDrawer> {
               child: Checkbox(
                 value: selected,
                 onChanged: (_) => _toggle(service.name),
+                mouseCursor: SystemMouseCursors.click,
                 activeColor: context.appColors.accent,
                 checkColor: context.appColors.bg,
                 side: BorderSide(color: context.appColors.line, width: 2),
@@ -858,12 +853,6 @@ class _DockerDrawerState extends State<DockerDrawer> {
               label: statusLabel,
               color: statusColor,
               detail: state?.detail,
-            ),
-            const SizedBox(width: Space.gap),
-            _DockerIconButton(
-              icon: Icons.play_arrow_rounded,
-              tooltip: 'Executar ${service.name}',
-              onTap: _busy ? null : () => _runOne(service.name),
             ),
           ],
         ),

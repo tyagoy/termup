@@ -24,6 +24,12 @@ dependencies:
   flutter_svg: ^2.3.4
   yaml: ^3.1.4
   yaml_edit: ^2.2.4
+  # Cliente SSH/SFTP puro em Dart para conexões diretas.
+  dartssh2: ^4.4.0
+  # Parsers/criptografia para chaves PEM (PKCS#8, PKCS#1, SEC1) e Ed25519.
+  asn1lib: ^1.6.9
+  pointycastle: ^4.0.0
+  pinenacl: ^0.6.0
   # Video playback via libmpv. Pin 0.1.6: 0.1.8/0.1.9 ship anime4k.dart
   # referencing types missing from the package.
   mpv_kit: ^0.1.2

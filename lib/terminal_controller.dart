@@ -2,18 +2,24 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dartssh2/dartssh2.dart' show SSHSession;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:path/path.dart' as p;
 import 'package:xterm3/xterm.dart' show Terminal;
 
 import 'script_store.dart';
+import 'ssh_session.dart';
 
 /// Owns the [Terminal] emulator and the [Pty] running the real shell.
 class TerminalController extends ChangeNotifier {
-  TerminalController({String? initialDirectory, String? shell})
-    : _currentDirectory = initialDirectory ?? defaultHomeDirectory(),
-      _configuredShell = shell?.trim() ?? '' {
+  TerminalController({
+    String? initialDirectory,
+    String? shell,
+    SshSession? sshSession,
+  }) : _currentDirectory = initialDirectory ?? defaultHomeDirectory(),
+       _configuredShell = shell?.trim() ?? '',
+       _sshSession = sshSession {
     terminal.onOutput = _onTerminalOutput;
     terminal.onResize = _onTerminalResize;
     terminal.onCurrentDirectoryChange = _onOsc7;
@@ -21,9 +27,12 @@ class TerminalController extends ChangeNotifier {
 
   final Terminal terminal = Terminal(maxLines: 5000);
   String _configuredShell;
+  SshSession? _sshSession;
 
   Pty? _pty;
+  SSHSession? _sshShell;
   StreamSubscription<String>? _outputSub;
+  StreamSubscription<String>? _sshStderrSub;
   Timer? _cwdDebounce;
   String _currentDirectory;
   int? _exitCode;
@@ -48,8 +57,17 @@ class TerminalController extends ChangeNotifier {
     r'__TERMUP_(?:START|END)_[A-Za-z0-9_]+__\r?\n?',
   );
 
+  bool get isDirectSsh => _sshSession != null;
+
+  SshSession? get sshSession => _sshSession;
+
   /// True while the shell process is alive.
-  bool get isRunning => _pty != null && _exitCode == null;
+  bool get isRunning {
+    if (_sshSession != null) {
+      return _sshShell != null && _exitCode == null;
+    }
+    return _pty != null && _exitCode == null;
+  }
 
   /// Exit code of the last shell, `null` while running.
   int? get exitCode => _exitCode;
@@ -68,8 +86,83 @@ class TerminalController extends ChangeNotifier {
 
   /// Starts the shell. Safe to call more than once.
   Future<void> start() async {
+    if (_sshSession != null) {
+      if (_sshShell != null) return;
+      await _startSshShell();
+      return;
+    }
     if (_pty != null) return;
     await _spawn();
+  }
+
+  Future<void> attachSshSession(SshSession session, {String? directory}) async {
+    if (_disposed) return;
+    _sshSession = session;
+    if (directory != null && directory.isNotEmpty) {
+      _currentDirectory = directory;
+    }
+    _remoteCached = false;
+    _remoteCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
+    _exitCode = null;
+    await _outputSub?.cancel();
+    _outputSub = null;
+    await _sshStderrSub?.cancel();
+    _sshStderrSub = null;
+    final old = _sshShell;
+    _sshShell = null;
+    try {
+      old?.close();
+    } catch (_) {}
+    await _startSshShell(initialDirectory: directory);
+  }
+
+  Future<void> _startSshShell({String? initialDirectory}) async {
+    final session = _sshSession;
+    if (session == null) return;
+    try {
+      final shell = await session.openShell(
+        rows: terminal.viewHeight > 0 ? terminal.viewHeight : 30,
+        columns: terminal.viewWidth > 0 ? terminal.viewWidth : 110,
+      );
+      if (_disposed) {
+        shell.close();
+        return;
+      }
+      _sshShell = shell;
+      _exitCode = null;
+      _outputSub = shell.stdout
+          .cast<List<int>>()
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .listen((data) {
+            if (_disposed) return;
+            _handlePtyOutput(data);
+          }, onError: (Object _) {});
+      _sshStderrSub = shell.stderr
+          .cast<List<int>>()
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .listen((data) {
+            if (_disposed) return;
+            _handlePtyOutput(data);
+          }, onError: (Object _) {});
+      unawaited(
+        shell.done.then((_) {
+          if (_disposed || !identical(_sshShell, shell)) return;
+          _sshShell = null;
+          _exitCode = shell.exitCode ?? -1;
+          notifyListeners();
+        }),
+      );
+      if (initialDirectory != null && initialDirectory.isNotEmpty) {
+        _currentDirectory = initialDirectory;
+        changeDirectory(initialDirectory);
+      }
+      if (!_disposed) notifyListeners();
+      unawaited(resolveCurrentDirectory());
+    } catch (error) {
+      terminal.write('Não foi possível iniciar o shell SSH: $error\r\n');
+      _exitCode = -1;
+      if (!_disposed) notifyListeners();
+    }
   }
 
   Future<void> _spawn() async {
@@ -127,6 +220,26 @@ class TerminalController extends ChangeNotifier {
     if (directory != null && directory.isNotEmpty) {
       _currentDirectory = directory;
     }
+    if (_sshSession != null) {
+      _cancelSilent();
+      final old = _sshShell;
+      _sshShell = null;
+      _exitCode = null;
+      _remoteCached = false;
+      _remoteCheckedAt = DateTime.fromMillisecondsSinceEpoch(0);
+      _cwdDebounce?.cancel();
+      await _outputSub?.cancel();
+      _outputSub = null;
+      await _sshStderrSub?.cancel();
+      _sshStderrSub = null;
+      try {
+        old?.close();
+      } catch (_) {}
+      if (_disposed) return;
+      terminal.write('\r\n');
+      await _startSshShell(initialDirectory: directory ?? _currentDirectory);
+      return;
+    }
     _cancelSilent();
     final old = _pty;
     _pty = null;
@@ -182,6 +295,18 @@ class TerminalController extends ChangeNotifier {
       'termup-${DateTime.now().microsecondsSinceEpoch}$extension',
     );
     final target = _quotePosix(remotePath);
+    final directSsh = _sshSession;
+    if (directSsh != null) {
+      try {
+        await directSsh.writeFileBytes(remotePath, Uint8List.fromList(bytes));
+      } catch (_) {
+        return false;
+      }
+      final interpreter = _remoteInterpreterFor(script);
+      final env = _posixEnvPrefix(script.environment);
+      write(' $env$interpreter $target; rm -f $target\r');
+      return true;
+    }
     final encoded = base64Encode(bytes);
     final written = await runShellCommand(
       "printf '%s' '$encoded' | "
@@ -194,7 +319,8 @@ class TerminalController extends ChangeNotifier {
     }
 
     final interpreter = _remoteInterpreterFor(script);
-    write(" $interpreter $target; rm -f $target\r");
+    final env = _posixEnvPrefix(script.environment);
+    write(" $env$interpreter $target; rm -f $target\r");
     return true;
   }
 
@@ -226,6 +352,7 @@ class TerminalController extends ChangeNotifier {
   Future<String> resolveCurrentDirectory({
     bool forceRemoteCheck = false,
   }) async {
+    if (_sshSession != null) return _currentDirectory;
     if (await isRemoteShell(force: forceRemoteCheck)) {
       return _currentDirectory;
     }
@@ -249,6 +376,11 @@ class TerminalController extends ChangeNotifier {
   /// client. In that case the pty is talking to the remote shell, so local
   /// /proc paths and dart:io file access do not reflect the session.
   Future<bool> isRemoteShell({bool force = false}) async {
+    if (_sshSession != null) {
+      _remoteCached = true;
+      _remoteCheckedAt = DateTime.now();
+      return true;
+    }
     if (Platform.environment['TERMUP_FORCE_SHELL_FILES'] == '1') {
       _remoteCached = true;
       _remoteCheckedAt = DateTime.now();
@@ -294,7 +426,10 @@ class TerminalController extends ChangeNotifier {
   /// Queries `pwd` inside the shell and updates the cached directory.
   Future<String?> resolveCurrentDirectoryFromShell() async {
     if (!await isRemoteShell(force: true)) return null;
-    final output = await runShellCommand('pwd -P', hideTrailingPrompt: true);
+    final output = await _runInteractiveShellCommand(
+      'pwd -P',
+      hideTrailingPrompt: true,
+    );
     final value = output?.trim();
     if (value == null || value.isEmpty) return null;
     if (value != _currentDirectory && !_disposed) {
@@ -306,6 +441,40 @@ class TerminalController extends ChangeNotifier {
 
   /// Lists [path] through the shell. This works for local and SSH sessions.
   Future<List<ShellDirectoryEntry>?> listShellDirectory(String path) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        final names = await ssh.listDirectory(path);
+        final entries = <ShellDirectoryEntry>[];
+        for (final item in names) {
+          final name = item.filename;
+          if (name.isEmpty || name == '.' || name == '..') continue;
+          var attrs = item.attr;
+          if (attrs.isSymbolicLink) {
+            try {
+              attrs = await ssh.stat(p.posix.join(path, name));
+            } catch (_) {}
+          }
+          final modified = attrs.modifyTime;
+          entries.add(
+            ShellDirectoryEntry(
+              name: name,
+              isDirectory: attrs.isDirectory,
+              modified: modified == null
+                  ? null
+                  : DateTime.fromMillisecondsSinceEpoch(modified * 1000),
+            ),
+          );
+        }
+        entries.sort((a, b) {
+          if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+        return entries;
+      } catch (_) {
+        // SFTP blocked: fall back to listing through the interactive shell.
+      }
+    }
     if (!await isRemoteShell()) return null;
     final quoted = _quotePosix(path);
     const script =
@@ -354,6 +523,23 @@ class TerminalController extends ChangeNotifier {
 
   /// Reads metadata for [path] inside the shell using GNU or BSD stat.
   Future<ShellFileInfo?> statShellPath(String path) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        final attrs = await ssh.stat(path);
+        final modified = attrs.modifyTime;
+        return ShellFileInfo(
+          size: attrs.size ?? 0,
+          modified: modified == null
+              ? DateTime.fromMillisecondsSinceEpoch(0)
+              : DateTime.fromMillisecondsSinceEpoch(modified * 1000),
+          mode: (attrs.mode?.value ?? 0) & 0xFFF,
+          isDirectory: attrs.isDirectory,
+        );
+      } catch (_) {
+        // SFTP blocked: fall back to stat through the interactive shell.
+      }
+    }
     const script =
         'if stat -c "%F|%s|%Y|%a" "\$1" >/dev/null 2>&1; then '
         'stat -c "%F|%s|%Y|%a" "\$1"; '
@@ -380,28 +566,175 @@ class TerminalController extends ChangeNotifier {
   }
 
   Future<bool> shellPathExists(String path) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        return await ssh.exists(path);
+      } catch (_) {
+        // SFTP blocked: fall back to the interactive shell.
+      }
+    }
     const script = 'if [ -e "\$1" ]; then printf 1; fi';
-    final output = await runShellCommand(
+    final output = await _runInteractiveShellCommand(
       "sh -c '$script' sh ${_quotePosix(path)}",
       hideTrailingPrompt: true,
     );
     return output?.trim() == '1';
   }
 
-  Future<bool> renameShellPath(String oldPath, String newPath) {
+  Future<bool> renameShellPath(String oldPath, String newPath) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        await ssh.rename(oldPath, newPath);
+        return true;
+      } catch (_) {
+        // SFTP blocked: fall back to the interactive shell.
+      }
+    }
     return _runShellOperation(
       'mv ${_quotePosix(oldPath)} ${_quotePosix(newPath)}',
     );
   }
 
-  Future<bool> chmodShellPath(String path, int mode) {
+  Future<bool> chmodShellPath(String path, int mode) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        await ssh.chmod(path, mode);
+        return true;
+      } catch (_) {
+        // SFTP blocked: fall back to the interactive shell.
+      }
+    }
     final octal = (mode & 0xFFF).toRadixString(8).padLeft(3, '0');
     return _runShellOperation('chmod $octal ${_quotePosix(path)}');
   }
 
-  Future<bool> deleteShellPath(String path, {required bool isDirectory}) {
+  Future<bool> deleteShellPath(String path, {required bool isDirectory}) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        if (isDirectory) {
+          await ssh.rmdir(path);
+        } else {
+          await ssh.remove(path);
+        }
+        return true;
+      } catch (_) {
+        // SFTP blocked: fall back to the interactive shell.
+      }
+    }
     final command = isDirectory ? 'rmdir' : 'rm -f';
     return _runShellOperation('$command ${_quotePosix(path)}');
+  }
+
+  Future<bool> createShellDirectory(String path) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        await ssh.createDirectory(path);
+        return true;
+      } catch (_) {
+        // SFTP blocked: fall back to the interactive shell.
+      }
+    }
+    const marker = '__TERMUP_CREATE_OK__';
+    final output = await _runInteractiveShellCommand(
+      'mkdir -- ${_quotePosix(path)} && printf "$marker"',
+      hideTrailingPrompt: true,
+    );
+    return output != null && output.contains(marker);
+  }
+
+  Future<bool> createShellFile(String path) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        await ssh.createFile(path);
+        return true;
+      } catch (_) {
+        // SFTP blocked: fall back to the interactive shell.
+      }
+    }
+    const marker = '__TERMUP_CREATE_OK__';
+    final output = await _runInteractiveShellCommand(
+      'touch -- ${_quotePosix(path)} && printf "$marker"',
+      hideTrailingPrompt: true,
+    );
+    return output != null && output.contains(marker);
+  }
+
+  Future<bool> createShellLink(String target, String path) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        await ssh.createLink(target, path);
+        return true;
+      } catch (_) {
+        // SFTP blocked: fall back to the interactive shell.
+      }
+    }
+    const marker = '__TERMUP_CREATE_OK__';
+    final output = await _runInteractiveShellCommand(
+      'ln -s -- ${_quotePosix(target)} ${_quotePosix(path)} '
+      '&& printf "$marker"',
+      hideTrailingPrompt: true,
+    );
+    return output != null && output.contains(marker);
+  }
+
+  Future<Uint8List> readRemoteFileBytes(
+    String path, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        return await ssh.readFileBytes(path, timeout: timeout);
+      } catch (_) {
+        // SFTP blocked: fall back to base64 through the interactive shell.
+      }
+    }
+    final output = await runShellCommand(
+      'base64 < ${_quotePosix(path)}',
+      hideTrailingPrompt: true,
+      timeout: timeout,
+    );
+    if (output == null) throw StateError('read failed');
+    final encoded = output.replaceAll(RegExp(r'\s'), '');
+    return encoded.isEmpty ? Uint8List(0) : base64Decode(encoded);
+  }
+
+  Future<void> writeRemoteTextFile(
+    String path,
+    String content, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      try {
+        await ssh.writeFileBytes(
+          path,
+          Uint8List.fromList(utf8.encode(content)),
+          timeout: timeout,
+        );
+        return;
+      } catch (_) {
+        // SFTP blocked: fall back to base64 through the interactive shell.
+      }
+    }
+    const marker = '__TERMUP_WRITE_OK__';
+    final encoded = base64Encode(utf8.encode(content));
+    final output = await runShellCommand(
+      "printf '%s' '$encoded' | base64 -d > ${_quotePosix(path)} "
+      "&& printf '$marker'",
+      hideTrailingPrompt: true,
+      timeout: timeout,
+    );
+    if (output == null || !output.contains(marker)) {
+      throw StateError('write failed');
+    }
   }
 
   Future<bool> _runShellOperation(String operation) async {
@@ -418,11 +751,44 @@ class TerminalController extends ChangeNotifier {
     String command, {
     Duration timeout = const Duration(seconds: 8),
     bool hideTrailingPrompt = false,
+  }) async {
+    final ssh = _sshSession;
+    if (ssh != null) {
+      SshCommandResult? rejected;
+      try {
+        final result = await ssh.runCommand(command, timeout: timeout);
+        if (result.exitCode == 0) return result.output;
+        // Some servers answer rejected exec requests with exit code 1 and a
+        // refusal message instead of closing the channel.
+        if (!isRunning) return result.output;
+        rejected = result;
+      } catch (_) {
+        // Exec blocked: fall back to typing the command in the open shell.
+        if (!isRunning) return null;
+      }
+      final fallback = await _runInteractiveShellCommand(
+        command,
+        timeout: timeout,
+        hideTrailingPrompt: hideTrailingPrompt,
+      );
+      return fallback ?? rejected?.output;
+    }
+    return _runInteractiveShellCommand(
+      command,
+      timeout: timeout,
+      hideTrailingPrompt: hideTrailingPrompt,
+    );
+  }
+
+  Future<String?> _runInteractiveShellCommand(
+    String command, {
+    Duration timeout = const Duration(seconds: 8),
+    bool hideTrailingPrompt = false,
   }) {
     final completer = Completer<String?>();
     _silentQueue = _silentQueue
         .then((_) async {
-          final result = await _runShellCommand(
+          final result = await _runSilentShellCommand(
             command,
             timeout,
             hideTrailingPrompt: hideTrailingPrompt,
@@ -435,7 +801,7 @@ class TerminalController extends ChangeNotifier {
     return completer.future;
   }
 
-  Future<String?> _runShellCommand(
+  Future<String?> _runSilentShellCommand(
     String command,
     Duration timeout, {
     bool hideTrailingPrompt = false,
@@ -580,7 +946,10 @@ class TerminalController extends ChangeNotifier {
     if (prompt == null || prompt == _lastPromptText) return;
     _lastPromptText = prompt;
 
-    final output = await runShellCommand('pwd -P', hideTrailingPrompt: true);
+    final output = await _runInteractiveShellCommand(
+      'pwd -P',
+      hideTrailingPrompt: true,
+    );
     _skipNextPromptRefresh = true;
     _skipPromptTimer?.cancel();
     _skipPromptTimer = Timer(const Duration(milliseconds: 600), () {
@@ -620,6 +989,12 @@ class TerminalController extends ChangeNotifier {
   }
 
   void _onTerminalOutput(String data) {
+    if (_sshSession != null) {
+      final shell = _sshShell;
+      if (shell == null || _exitCode != null) return;
+      shell.write(Uint8List.fromList(utf8.encode(data)));
+      return;
+    }
     final pty = _pty;
     if (pty == null || _exitCode != null) return;
     pty.write(Uint8List.fromList(utf8.encode(data)));
@@ -632,6 +1007,10 @@ class TerminalController extends ChangeNotifier {
     int pixelHeight,
   ) {
     if (width <= 0 || height <= 0) return;
+    if (_sshSession != null) {
+      _sshShell?.resizeTerminal(width, height, pixelWidth, pixelHeight);
+      return;
+    }
     _pty?.resize(height, width);
   }
 
@@ -801,10 +1180,17 @@ class TerminalController extends ChangeNotifier {
     _cwdDebounce?.cancel();
     _outputSub?.cancel();
     _outputSub = null;
+    _sshStderrSub?.cancel();
+    _sshStderrSub = null;
     final pty = _pty;
     _pty = null;
     try {
       pty?.kill();
+    } catch (_) {}
+    final sshShell = _sshShell;
+    _sshShell = null;
+    try {
+      sshShell?.close();
     } catch (_) {}
     terminal.dispose();
     super.dispose();
@@ -903,21 +1289,43 @@ String buildScriptCommand(
   if (windows) {
     final target = _quotePowerShell(script.path);
     final runner = interpreter == null ? '& $target' : '$interpreter $target';
+    final env = _powerShellEnvPrefix(script.environment);
     if (context == RunContext.scriptDirectory) {
       final directory = p.windows.dirname(script.path);
-      return 'Set-Location -LiteralPath ${_quotePowerShell(directory)}; '
+      return '${env}Set-Location -LiteralPath ${_quotePowerShell(directory)}; '
           '$runner';
     }
-    return runner;
+    return '$env$runner';
   }
 
   final target = _quotePosix(script.path);
   final runner = interpreter == null ? target : '$interpreter $target';
+  final env = _posixEnvPrefix(script.environment);
   if (context == RunContext.scriptDirectory) {
     final directory = p.posix.dirname(script.path);
-    return '(cd -- ${_quotePosix(directory)} && $runner)';
+    return '(cd -- ${_quotePosix(directory)} && $env$runner)';
   }
-  return runner;
+  return '$env$runner';
+}
+
+String _posixEnvPrefix(Map<String, String> environment) {
+  final assignments = <String>[];
+  environment.forEach((key, value) {
+    if (!isValidEnvName(key)) return;
+    assignments.add('$key=${_quotePosix(value)}');
+  });
+  if (assignments.isEmpty) return '';
+  return '${assignments.join(' ')} ';
+}
+
+String _powerShellEnvPrefix(Map<String, String> environment) {
+  final assignments = <String>[];
+  environment.forEach((key, value) {
+    if (!isValidEnvName(key)) return;
+    assignments.add('\$env:$key = ${_quotePowerShell(value)}');
+  });
+  if (assignments.isEmpty) return '';
+  return '${assignments.join('; ')}; ';
 }
 
 String _quotePosix(String value) => "'${value.replaceAll("'", r"'\''")}'";

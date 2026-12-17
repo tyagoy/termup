@@ -135,24 +135,33 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 - **Removidos:** a opção de grade de ícones grandes (ícones de 96 px acima do
   nome) e o antigo rótulo “Grade padrão” (virou apenas “Grade”).
 
-### BR-14 — Configurações de exibição (botão de olho)
-- **Decisão:** o botão de olho abre o modal **Exibição**; ele não alterna
-  diretamente os arquivos ocultos e usa sempre o ícone de olho.
-- **Conteúdo do modal:**
-  - Checkbox **Mostrar arquivos ocultos** (padrão: desmarcado).
-  - Rádios **Grade** e **Lista**.
-  - Botões **CANCELAR** / **SALVAR**.
+### BR-14 — Controles de exibição inline
+- **Decisão:** não há modal **Exibição**; a barra de ações tem um grupo com
+  três botões de alternância:
+  - **Mostrar/ocultar arquivos ocultos** (ícone de olho / olho cortado; padrão:
+    ocultos não exibidos).
+  - **Exibir em lista** (layout de tabela).
+  - **Exibir em grade** (layout de grade em linha).
+- Os botões de layout funcionam como seleção exclusiva; o estado ativo destaca
+  apenas a cor do ícone, mantendo o fundo normal do grupo. O botão de arquivos
+  ocultos apenas alterna entre os ícones de olho visível/oculto, sem destacar em
+  azul. As alterações são aplicadas e persistidas imediatamente, sem botões
+  CANCELAR/SALVAR.
 - **Persistência:** em `settings.json`, seção `files`:
   `"showHidden": bool`, `"layout": "inline" | "list"`.
 - Arquivos/pastas ocultos são os que começam com `.`.
 
 ### BR-15 — Barra de ações do explorador
-- **Decisão:** barra inferior **full width**, alinhada à direita, com botões em
+- **Decisão:** barra inferior **full width**, com os grupos centralizados, e botões em
   **grupos de botões agrupados** (borda externa única, divisórias internas,
   tamanho do conteúdo).
-- **Grupos atuais:**
-  - Ações: **Adicionar**, **Colar**, **Favoritos**, **Exibição**.
-  - Ferramentas: **GitGUI** e **Docker Compose** (ícones SVG).
+- **Grupos atuais (nesta ordem):**
+  - Ferramentas: **GitGUI** e **Docker Compose** (ícones SVG), no começo da
+    lista (primeiro grupo).
+  - Ações: **Adicionar**, **Colar**, **Favoritos**.
+  - Exibição: **Mostrar/ocultar ocultos**, **Exibir em lista**, **Exibir em
+    grade**.
+  - Grupo separado: **Conexões SSH** (`lan_rounded`).
 - **Espaçamentos:** padding superior/inferior/direito de 8 px, padding esquerdo
   de 16 px; altura dos botões 48 px; separação entre grupos de 8 px.
 - **Removidos:** botão **Subir** (navegação é por sidebar/breadcrumb/pastas) e
@@ -193,6 +202,9 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
   - O shell remoto precisa suportar `pwd`, `printf`, `[`, `stat`, `mv`,
     `chmod`, `rm`, `rmdir`, globs e `base64`.
   - Caminhos locais não são misturados com caminhos remotos.
+  - Perfis em **Conexões SSH** (BR-38/BR-39) abrem sessões diretas quando
+    clicados; o modo shell continua disponível como fallback para `ssh`
+    digitado manualmente no terminal.
 
 ---
 
@@ -205,20 +217,50 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 - Imagens relativas são resolvidas a partir da pasta do arquivo apenas no modo
   local.
 
-### BR-20 — Visualizador de código
+### BR-20 — Visualizador/editor de código
 - Abre em drawer à direita com largura máxima **1280 px**.
 - Usa `re_editor` + `re_highlight`, com detecção de linguagem por extensão/nome
   do arquivo e tema de destaque claro/escuro conforme o brilho da interface.
-- Somente leitura.
+- **Editável:** o arquivo pode ser alterado no editor; a barra de caminho e a
+  barra inferior foram removidas. Clicar com o botão direito abre
+  imediatamente (sem animação) um menu de contexto com **Copiar**, **Colar** e
+  **Salvar**, com cursor pointer nos itens; **Salvar** grava o conteúdo
+  no arquivo local ou remoto (via shell/SFTP) e exibe erro em faixa no topo do
+  editor em caso de falha.
 
 ### BR-21 — Visualizador de imagens
 - Abre em drawer à direita com largura máxima **1280 px**.
 - Dois modos no cabeçalho: **Imagem única** e **Lista de imagens**.
-- Na lista vertical, cada imagem ocupa uma “página” da altura disponível; o
-  carregamento é **preguiçoso**: apenas a imagem atual e as vizinhas
-  (anterior/próxima) ficam carregadas; ao rolar, as que saem da janela são
-  descarregadas do cache.
-- Contador `n / total`; nome e caminho acompanham a imagem atual.
+- A imagem tem margem (`Space.gap`) nos quatro lados e um padding de container:
+  no modo **Imagem única** o padding é de `Space.gap` nos quatro lados (imagem
+  fica a 16 px das bordas: 8 do container + 8 da margem); no modo **Lista de
+  imagens** o padding é apenas horizontal (`Space.gap` à esquerda/direita),
+  deixando 16 px nas laterais e 16 px entre imagens (8+8 verticais). A
+  porcentagem de zoom (altura ou largura) inclui margem e padding no tamanho
+  total.
+- Na lista vertical, cada imagem é exibida inteira com a altura calculada pela
+  configuração de zoom e as imagens ficam empilhadas uma embaixo da outra, cada
+  uma com margem vertical e horizontal (`Space.gap`) para separar visualmente os
+  itens (sem rolagem interna por item); o carregamento é **preguiçoso**: as
+  imagens visíveis na viewport (com buffer) ficam carregadas; provedores distantes
+  só são descarregados quando o cache passa de 24 imagens, evitando piscar ao
+  rolar de volta.
+- Sem barra de caminho e sem legendas sob a imagem; nome e contador
+  `n / total` ficam apenas no cabeçalho do drawer.
+- **Configuração de exibição:** ao alterar o zoom ou a base (altura/largura) no
+  modo lista, a visualização carrega a primeira imagem da pasta no modo
+  **Imagem única** e, depois que ela está carregada, volta programaticamente ao
+  modo **Lista de imagens** com scroll no topo e contagem `1 / total`; no scroll
+  contínuo a contagem segue a primeira imagem visível no topo. O botão na barra de título
+  (`tune_rounded`, tooltip **Configuração de exibição**) abre um modal
+  (560 px) com slider de zoom
+  (10%–400%, padrão 100%) e rádios **Em relação à altura** (padrão) e
+  **Em relação à largura**. Regra estrita: na base altura, a **altura da imagem**
+  é `altura do drawer × porcentagem`; na base largura, a **largura da imagem** é
+  `largura do drawer × porcentagem`; a outra dimensão segue a proporção real da
+  imagem. O bloco tem exatamente o tamanho da imagem (borda sobreposta) e a
+  imagem não é cortada por ele; se a imagem exceder a área do visualizador,
+  aparecem barras de rolagem para alcançar o restante.
 - Limite de decodificação: **2048 px de largura**.
 - Funciona local e via SSH.
 
@@ -234,8 +276,11 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
   (`.ts` e `.mts` continuam no visualizador de código para não conflitar com
   TypeScript).
 - Reprodução com `mpv_kit_video` (libmpv): inicia automaticamente, com controles
-  de **play/pause**, barra de progresso/seek com tempo atual/total, **mudo** e
-  **volume**, indicador de buffering e estado “Finalizado”.
+  de **play/pause**, barra de progresso/seek com tempo atual/total, **mudo**,
+  **volume** e **repetir vídeo** (`loop-file`), indicador de buffering e estado
+  “Finalizado”.
+- Clicar em qualquer lugar sobre o vídeo alterna **play/pause** (quando o vídeo
+  terminou, reinicia do início).
 - Fecha por `Esc` ou pelo botão **fechar** da barra de título.
 - **Somente arquivos locais**: em sessões SSH mostra uma mensagem centralizada
   informando que a reprodução de vídeo não é suportada.
@@ -245,17 +290,50 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 
 ### BR-23 — GitGUI
 - Nome atual: **GitGUI** (antes “Gitools”).
-- Abre como overlay sobre o workspace atual (terminal ou explorador), usando o
+- Abre como overlay sobre toda a janela (incluindo a barra de abas), usando o
   diretório do workspace; largura de 720 px.
-- Conteúdo: abas de **branches** e **stage**, criação/commit, checkout,
-  remoção de branch, **push/pull** com seleção de remote e argumentos, e drawer
-  de detalhes da branch (largura máxima 1080 px).
+- Conteúdo: abas **Branches**, **Stage** e **Remotos**, criação/commit,
+  checkout, remoção de branch, **push/pull** com seleção de remote e
+  argumentos, e drawer de detalhes da branch (largura máxima 1080 px).
+- **Modal Nova Branch:** além do nome, tem o checkbox **Executar checkout**;
+  desmarcado cria apenas a branch a partir da base, marcado cria e faz checkout
+  nela (`git checkout -b`).
+- **Aba Branches — baixar branch:** a barra inferior da aba tem o botão
+  **BAIXAR**, que abre o modal **Baixar Branch** com seleção de remoto, nome da
+  branch e checkboxes **Recriar branch** e **Executar checkout**.
+  - O fetch (`+refs/heads/<branch>:refs/remotes/<remoto>/<branch>`) e a
+    validação da branch remota acontecem **antes** de qualquer exclusão local.
+  - Sem **Recriar branch**: mantém a branch local existente; se ela não existir,
+    cria uma branch local de tracking a partir da remota.
+  - Com **Recriar branch**: exige confirmação, apaga a branch local
+    (`branch -D`) e recria de tracking a partir da remota. Se for a branch
+    atual — inclusive quando é a única branch local — o HEAD é destacado
+    temporariamente (`checkout --detach <remoto>/<branch>`), a branch local é
+    apagada/recriada e o checkout volta para ela ao final; se o checkout
+    destacado falhar, a branch local permanece intacta.
+  - Com **Executar checkout**: após criar/manter a branch, executa checkout nela.
+  - Erros de fetch, branch remota inexistente ou checkout sujo são exibidos no
+    modal sem apagar a branch local.
+- **Aba Remotos:** exibe os remotos configurados em uma **tabela** com
+  cabeçalho **Nome** / **URL** (colunas alinhadas: ícone, nome com largura fixa
+  de 140 px e URL ocupando o restante) e **linhas clicáveis**; a URL de push,
+  quando difere, fica no tooltip. Clicar em um remoto abre o modal
+  **Editar Remoto** para alterar nome, URL de fetch e URL de push opcional, ou
+  **EXCLUIR** com confirmação. A barra inferior da aba tem o botão
+  **ADICIONAR**, que abre o modal **Novo Remoto**. Operações usam
+  `git remote add/rename/set-url/remove` e
+  `git config remote.<nome>.pushurl`.
 - Ícone: `assets/icons/git-scm.svg` (laranja do Git), também no menu de contexto
   e na barra do explorador.
+- A barra de título tem o botão **Fechar** (não há botão Atualizar).
+- O modal de exclusão de branch tem o checkbox **Forçar exclusão**: desmarcado
+  usa `git branch -d`; marcado usa `git branch -D` e avisa que commits não
+  mesclados podem ser perdidos.
 
 ### BR-24 — Docker Compose
 - **Abertura:** botão **Docker** ao lado do GitGUI no explorador e no menu de
-  contexto do terminal; overlay sobre o workspace atual, largura 820 px.
+  contexto do terminal; overlay sobre toda a janela (incluindo a barra de
+  abas), largura 720 px.
 - **Descoberta do arquivo:** procura no diretório do workspace arquivos
   `*.yml`/`*.yaml` com “compose” no nome, priorizando `compose.yaml`,
   `compose.yml`, `docker-compose.yaml`, `docker-compose.yml`. Se houver mais de
@@ -267,21 +345,23 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
     **Criado/Parado** (muted); estado inicial **Verificando…**.
   - O estado vem de `docker compose ps --all`; serviços sem container aparecem
     como **Parado**; o tooltip mostra o status detalhado do Docker.
-- **Seleção:** checkbox por serviço e checkbox geral (marcar/desmarcar todos).
+- **Seleção:** checkbox por serviço e checkbox geral (marcar/desmarcar todos),
+  com cursor pointer ao passar o mouse.
 - **Ações:** **Executar selecionados** (`up -d`), **Parar selecionados**
   (`stop`), **Derrubar** (`down`, com confirmação) e **Atualizar**.
   - **Executar todos / Parar todos** foram removidos por redundância com o
     checkbox geral + ações de selecionados.
   - **Parar** apenas para containers (continuam existindo); **Derrubar** remove
     containers e redes padrão do projeto.
-- **Edição de serviço:** clicar na linha do serviço (fora do checkbox/play) abre
+- **Edição de serviço:** clicar na linha do serviço (fora do checkbox) abre
   um drawer à direita (largura máxima **720 px**) com:
   - **Imagem**, **Nome do container**, **Comando**, **Reinício**, **Portas**
     (uma por linha), **Ambiente** (`KEY=VALOR` por linha), **Volumes** (um por
     linha).
   - Ao salvar, apenas os campos alterados são aplicados ao YAML; campos
     esvaziados são removidos; o restante do arquivo é preservado.
-  - O botão de editar na barra foi removido; o play individual continua na linha.
+  - O botão de editar na barra foi removido; o play individual da linha também
+    foi removido (serviços são executados apenas pela barra de ações inferior).
 - **Estado vazio de erro/sem compose:** texto centralizado, sem botão.
 - **Título da barra:** ícone `docker.svg` + “Docker Compose” + fechar; botão
   Atualizar fica na barra de ações inferior.
@@ -289,7 +369,7 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
 
 ### BR-25 — Automações (scripts)
 - Catálogo persistido em `~/.config/termup/scripts.json` com CRUD de **nome**,
-  **caminho** e **contexto** (`pwd` ou `script`).
+  **caminho**, **contexto** (`pwd` ou `script`) e **variáveis de ambiente**.
 - O app **não cria, sobrescreve nem apaga** o arquivo real da automação; apenas
   o catálogo é alterado.
 - Execução:
@@ -297,9 +377,23 @@ Cada item tem um identificador `BR-xx` para ser citado em discussões e prompts.
   - `script`: entra na pasta do script e executa o arquivo.
   - Em SSH, envia o conteúdo do script em base64 para um arquivo temporário em
     `/tmp`, executa no diretório remoto e remove o temporário.
+  - As **variáveis de ambiente** cadastradas no formulário são aplicadas apenas
+    à execução do script (prefixo de ambiente no comando local ou remoto).
+- No modal de automação, **Variáveis de ambiente** fica acima de **Contexto**;
+  as opções de contexto são **Executar no shell** (`pwd`) e **Executar na pasta**
+  (`scriptDirectory`).
+- O input **Caminho** do modal de automação tem botão de ícone de pasta dentro
+  do próprio input para selecionar o arquivo de script no seletor do sistema.
+- O modal de editar/criar automação tem a seção **Variáveis de ambiente**, com
+  pares nome/valor e sem botões de adicionar/remover: sempre há um par vazio no
+  final, um novo par vazio é adicionado automaticamente quando o par anterior é
+  preenchido e um par deixado totalmente em branco é removido automaticamente;
+  nomes inválidos ou repetidos são recusados com mensagem no próprio modal.
 - Migração única de `~/.config/flutter_term/` para `~/.config/termup/`.
-- O formulário de automação ocupa até 720 px.
-- O drawer de automações abre por `Ctrl+Shift+E` ou menu de contexto.
+- O formulário de automação ocupa até 720 px (com rolagem vertical).
+- O drawer de automações abre por `Ctrl+Shift+E` ou menu de contexto; a barra de
+  título tem apenas o botão **Fechar**, e o botão **ADICIONAR** fica na barra
+  de botões inferior do drawer.
 
 ### BR-26 — Opções
 - Drawer com abas **Interface**, **Terminal** e **Integração**.
@@ -335,6 +429,10 @@ Itens atuais (2 divisórias, 10 ações):
 - Instalação Linux via `tool/install_linux.sh`: bundle em
   `~/.local/opt/termup`, link em `~/.local/bin/termup`, `.desktop`
   (`com.termup.termup`), ícones e extensão do Nautilus.
+- **Links no terminal:** clicar em um link OSC 8 ou URL `http(s)://`/`www.`
+  detectada no buffer abre o link no navegador/aplicativo padrão do sistema
+  (`xdg-open` no Linux, `open` no macOS, `cmd /c start` no Windows). Ao passar
+  o mouse sobre o link, ele recebe sublinhado e o cursor vira pointer.
 
 ---
 
@@ -368,10 +466,15 @@ Itens atuais (2 divisórias, 10 ações):
   - Imagem → `image_outlined`
   - Vídeo → `movie_outlined`
   - Área de transferência → `content_paste_rounded`
+  - Conexões SSH → `lan_rounded`
 
 ### BR-32 — Ícones SVG e marca
 - GitGUI usa `assets/icons/git-scm.svg` (laranja `#F05133`).
 - Docker usa `assets/icons/docker.svg` (azul `#2497ED`).
+- Ícones SVG são sempre renderizados dentro de uma caixa quadrada de 24 px,
+  preservando a proporção da arte com `BoxFit.contain`; o SVG do Docker, por
+  não ser quadrado, não altera a largura dos botões nem o alinhamento dos
+  textos.
 - Ícones mantêm a cor de marca quando habilitados; quando desabilitados, são
   tingidos com a cor `muted` do tema.
 - O nome “Gitools” foi substituído por **GitGUI** em toda a interface e
@@ -382,19 +485,26 @@ Itens atuais (2 divisórias, 10 ações):
 | Elemento | Largura máxima |
 | --- | --- |
 | Modal Adicionar (arquivo/pasta/símbolo) | 480 px |
-| Modal Exibição (ocultos/layout) | 480 px |
 | Modal Favorito | 560 px |
+| Modal Configuração de exibição da imagem | 560 px |
+| Modal nova/editar conexão SSH | 720 px |
+| Modal excluir conexão SSH | 560 px |
+| Modal remoto Git (novo / editar / excluir) | 560 px |
+| Modal Baixar Branch / confirmar recriação | 560 px |
+| Modal confirmação de host key SSH | 560 px |
+| Modais senha / autenticação adicional SSH | 480 px |
 | Modal Propriedades / Excluir | 720 px |
 | Formulário de automação | 720 px |
 | Drawer de edição de serviço (Docker) | 720 px |
 | Drawer de Automações / Opções | 720 px |
 | Overlay GitGUI | 720 px |
-| Overlay Docker Compose | 820 px |
+| Overlay Docker Compose | 720 px |
 | Drawer de branch (GitGUI) | 1080 px |
 | Visualizador Markdown | 1080 px |
 | Visualizador de código / imagens | 1280 px |
 | Visualizador de vídeo | Full width (100% da janela) |
 | Drawer Área de transferência | 720 px |
+| Drawer Conexões SSH | 720 px |
 
 ### BR-34 — Padrão dos botões de modal
 - Botões de ação de rodapé (CANCELAR/SALVAR etc.) têm altura mínima de 48 px,
@@ -411,6 +521,13 @@ Itens atuais (2 divisórias, 10 ações):
   maiúsculas quando seguem o padrão dos menus.
 - Tokens globais: `Space.pad = 16`, `Space.gap = 8`, `Type.base = 16`,
   `Corner.radius = 8`, `IconSize.base = 24`, `Palette.mono = 'monospace'`.
+
+### BR-40 — Drawers e overlays acima da barra de abas
+- **Decisão:** todos os drawers, overlays e rotas de visualização abrem sobre
+  **toda a janela**, cobrindo também a barra de abas (topo até a base).
+- O scrim de cada overlay cobre a barra de abas; clicar nela fecha o drawer.
+- Vale para Automações, Opções, GitGUI, Docker Compose, visualizadores, Área de
+  transferência, Conexões SSH e drawers internos (branch, edição de serviço).
 
 ---
 
@@ -436,14 +553,97 @@ Itens atuais (2 divisórias, 10 ações):
   `pasta (1)`) e **SUBSTITUIR**. Copiar para a mesma pasta gera automaticamente
   um nome livre; mover para a mesma pasta avisa que o item já está lá.
 - **Segurança:** impede copiar/mover uma pasta para dentro dela mesma.
-- **Local x SSH:** usa `dart:io` no modo local e comandos shell (`cp -a`, `mv`,
-  `rm -rf`) no modo SSH; itens de um contexto não podem ser colados no outro
-  (local ↔ SSH é bloqueado com mensagem).
-- **Feedback:** o drawer mostra mensagem de sucesso/erro e o explorador
-  recarrega a pasta após a operação.
+- **Local x SSH:** usa `dart:io` no modo local, comandos shell (`cp -a`, `mv`,
+  `rm -rf`) no SSH via shell e **SFTP** em conexões SSH diretas. Copiar/mover
+  entre local e remoto é permitido quando a ponta remota é uma sessão SSH
+  direta: local→remoto usa a sessão da aba de destino; remoto→local usa a
+  sessão guardada no item da área de transferência. Cópia mantém o item;
+  movimentação remove o item e apaga a origem só depois do sucesso. Em SSH via
+  shell (sem sessão direta) ou com sessão de origem encerrada, a transferência é
+  bloqueada com mensagem.
+- **Feedback:** adicionar um item pelo menu de contexto não exibe toast; o
+  drawer não mostra status de sucesso no rodapé ao copiar/mover (o rodapé fica
+  restrito a erros/validações). O explorador recarrega a pasta após a operação.
 - **Estado vazio:** texto centralizado “A área de transferência está vazia.”.
 
-## 7. Decisões revertidas (não reintroduzir sem novo pedido)
+---
+
+## 7. Conexões SSH
+
+### BR-38 — Drawer de conexões SSH (perfis e conexão)
+- **Decisão:** o botão **Conexões SSH** no grupo de ferramentas da barra de
+  ações do explorador abre o drawer **Conexões SSH** à direita (até 720 px).
+- **Lista:** cada conexão mostra o **nome** e o destino (`usuário@host`,
+  acrescido de `:porta` quando a porta não é 22). Clicar na linha **conecta**;
+  o ícone de lápis abre a edição. Durante a conexão a linha mostra
+  “Conectando…”; em falha o drawer permanece aberto com a mensagem de erro.
+  As conexões são ordenadas por nome.
+- **Adicionar/editar:** botão **ADICIONAR** na barra de botões inferior do
+  drawer abre o modal **Nova conexão SSH**; a edição usa **Editar conexão SSH**.
+  A barra de título tem apenas o botão **Fechar**. Campos:
+  - **Nome** (obrigatório);
+  - **Host** (obrigatório, sem espaços);
+  - **Usuário** (opcional, sem espaços; na conexão usa o usuário local se
+    vazio);
+  - **Porta** (1–65535, padrão 22);
+  - **Chave privada**: caminho do arquivo, com botão de ícone de pasta dentro
+    do próprio input para escolher o arquivo no seletor do sistema, sem efeito
+    de hover. O texto de ajuda abaixo informa que aceita PEM/OpenSSH, com ou
+    sem senha.
+  Senhas não são armazenadas; chaves PEM/OpenSSH podem ser usadas com ou sem
+  senha.
+- **Transferências:** a área de transferência aceita itens locais e remotos e
+  permite copiar/mover entre local e SSH direto (nos dois sentidos) via SFTP,
+  com as mesmas regras de conflito (CANCELAR/MANTER AMBOS/SUBSTITUIR).
+- **Excluir:** o modal de edição tem **EXCLUIR**, com diálogo de confirmação.
+- **Estado vazio:** texto centralizado “Nenhuma conexão SSH configurada.”.
+- **Persistência:** `~/.config/termup/ssh_connections.json`, formato
+  `{"version": 1, "connections": [...]}`.
+
+### BR-39 — Sessão SSH direta e workspace SSH
+- **Decisão:** clicar em uma conexão configurada abre uma sessão SSH direta
+  via `dartssh2` e cria uma **nova aba de workspace SSH**, sem substituir o
+  workspace local atual nem remover o fallback de SSH pelo shell.
+- **Verificação de host:**
+  - usa `~/.ssh/known_hosts` no formato OpenSSH;
+  - host conhecido com a mesma chave é aceito;
+  - host desconhecido abre modal com host, porta, tipo e fingerprint SHA-256;
+    confirmar salva a chave em `known_hosts`, cancelar aborta;
+  - chave alterada ou revogada bloqueia a conexão por segurança (nunca
+    desabilita a verificação).
+- **Autenticação:**
+  - usa a chave configurada ou, se vazia, tenta `~/.ssh/id_ed25519`,
+    `id_ecdsa` e `id_rsa`;
+  - aceita chaves privadas em **PEM** (PKCS#8 `PRIVATE KEY` RSA/EC/Ed25519,
+    PKCS#1 `RSA PRIVATE KEY`, SEC1 `EC PRIVATE KEY`, e `ENCRYPTED PRIVATE KEY`
+    PBES2 com PBKDF2 + AES-CBC/3DES) e **OpenSSH** (`OPENSSH PRIVATE KEY`),
+    incluindo PEM legado criptografado (AES-CBC/3DES);
+  - chave criptografada pede senha (até 3 tentativas), sem salvar;
+  - senha e `keyboard-interactive`/2FA são pedidos em modal apenas quando o
+    servidor solicitar, também sem persistência;
+  - timeouts: 15 s handshake, 30 s autenticação, keepalive de 30 s.
+- **Aba SSH:** título `Conexão — diretório`, diretório inicial `$HOME` remoto,
+  shell com PTY `xterm-256color`; fechar a aba encerra shell e cliente. O shell
+  sincroniza o diretório do workspace como nas demais abas.
+- **Arquivos e mini apps:** no modo SSH direto, o explorador e os
+  visualizadores (Markdown, código, imagens) usam SFTP; copiar/mover no mesmo
+  host, GitGUI e Docker Compose usam canais `exec` independentes do terminal.
+  Copiar/mover entre local e remoto é feito por **SFTP em streaming** (arquivos
+  e pastas recursivas, preservando links simbólicos), nos dois sentidos, quando
+  a ponta remota é uma sessão SSH direta (BR-37). Vídeo remoto continua
+  indisponível nesta versão.
+- **Queda e reconexão:** quando a conexão cai, o workspace mostra “Conexão SSH
+  desconectada” com os botões **FECHAR** (fecha a aba; se for a última, abre uma
+  aba local na home) e **RECONECTAR**, ambos com a mesma largura via `Expanded`;
+  não há reconexão automática.
+- **Persistência sem segredos:** `workspaces.json` guarda `sshConnectionId`,
+  `sshConnectionName`, diretório e view da aba SSH; ao abrir o app ela é
+  restaurada desconectada e só conecta quando o usuário pedir. Senhas e
+  passphrases nunca são salvas.
+
+---
+
+## 8. Decisões revertidas (não reintroduzir sem novo pedido)
 
 | Decisão antiga | Estado atual |
 | --- | --- |
@@ -459,8 +659,13 @@ Itens atuais (2 divisórias, 10 ações):
 | Rótulo “Grade padrão” | Renomeado para “Grade” |
 | Botão de editar YAML / botão de editar serviço no Docker | Removidos; edição ao clicar no serviço |
 | Botões Executar todos / Parar todos no Docker | Removidos (seleção geral + selecionados) |
+| Botão play individual na linha do serviço Docker | Removido; execução apenas pela barra inferior |
+| Botão Atualizar no título do GitGUI | Removido; título tem botão Fechar |
 | Botão “Pesquisar novamente” no Docker sem Compose | Removido (só mensagem) |
 | Barra de caminho no drawer Docker Compose | Removida |
 | Modal Adicionar com 720 px | Revertido para 480 px; 720 px é do drawer de edição de serviço |
 | Botão Limpar no cabeçalho da área de transferência | Removido; remoção é por item |
 | Rótulo “Destino” na barra de caminho da área de transferência | Removido; mostra apenas o caminho |
+| Toast ao adicionar item à área de transferência | Removido |
+| Status de sucesso no rodapé da área de transferência | Removido; rodapé só para erros/validações |
+| Modal Exibição com checkbox/rádios e CANCELAR/SALVAR | Substituído por grupo inline de 3 botões (ocultos/Lista/Grade) |

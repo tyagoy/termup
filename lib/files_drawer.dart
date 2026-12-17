@@ -4,7 +4,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path/path.dart' as p;
 
 import 'clipboard_drawer.dart';
@@ -17,6 +16,10 @@ import 'markdown_drawer.dart';
 import 'script_drawer.dart' show Corner, IconSize, Palette, Space, Type;
 import 'script_store.dart' show defaultHomeDirectory;
 import 'settings_store.dart' show FilesLayout, FilesSettings;
+import 'ssh_connection_store.dart';
+import 'ssh_connections_drawer.dart';
+import 'ssh_session.dart';
+import 'svg_icon.dart';
 import 'terminal_controller.dart';
 import 'video_drawer.dart';
 
@@ -34,6 +37,8 @@ class FilesDrawer extends StatefulWidget {
     this.onOpenDocker,
     this.favoritesStore,
     this.clipboard,
+    this.sshConnections,
+    this.onSshConnected,
     this.filesSettings = const FilesSettings(),
     this.onFilesSettingsChanged,
   });
@@ -47,6 +52,13 @@ class FilesDrawer extends StatefulWidget {
   final ValueChanged<String>? onOpenDocker;
   final FavoritesStore? favoritesStore;
   final ClipboardStore? clipboard;
+  final SshConnectionStore? sshConnections;
+  final FutureOr<void> Function(
+    SshConnection connection,
+    SshSession session,
+    String directory,
+  )?
+  onSshConnected;
   final FilesSettings filesSettings;
   final ValueChanged<FilesSettings>? onFilesSettingsChanged;
 
@@ -66,6 +78,8 @@ class _FilesDrawerState extends State<FilesDrawer> {
   late final FavoritesStore _favoritesStore =
       widget.favoritesStore ?? FavoritesStore();
   late final ClipboardStore _clipboard = widget.clipboard ?? ClipboardStore();
+  late final SshConnectionStore _sshConnections =
+      widget.sshConnections ?? SshConnectionStore();
   List<_Volume> _volumes = const [];
   List<FavoriteEntry> _favorites = const [];
   String _activeHome = defaultHomeDirectory();
@@ -519,15 +533,20 @@ class _FilesDrawerState extends State<FilesDrawer> {
     widget.onNavigate(path);
   }
 
-  Future<void> _showDisplaySettingsDialog() async {
-    final settings = await showDialog<FilesSettings>(
-      context: context,
-      barrierColor: context.appColors.scrim,
-      builder: (_) => _DisplaySettingsDialog(initial: _filesSettings),
-    );
-    if (settings == null || !mounted) return;
+  void _updateFilesSettings(FilesSettings settings) {
     setState(() => _filesSettings = settings);
     widget.onFilesSettingsChanged?.call(settings);
+  }
+
+  void _toggleHiddenFiles() {
+    _updateFilesSettings(
+      _filesSettings.copyWith(showHidden: !_filesSettings.showHidden),
+    );
+  }
+
+  void _setFilesLayout(FilesLayout layout) {
+    if (_filesSettings.layout == layout) return;
+    _updateFilesSettings(_filesSettings.copyWith(layout: layout));
   }
 
   Future<void> _showDetails(_FileEntry entry) async {
@@ -700,6 +719,33 @@ class _FilesDrawerState extends State<FilesDrawer> {
     );
   }
 
+  Future<void> _openSshConnections() async {
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Conexões SSH',
+      barrierColor: context.appColors.scrim,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (_, _, _) => SshConnectionsDrawer(
+        store: _sshConnections,
+        onConnected: widget.onSshConnected,
+      ),
+      transitionBuilder: (_, animation, _, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        );
+      },
+    );
+  }
+
   void _addToClipboard(_FileEntry entry, ClipboardOperation operation) {
     _clipboard.add(
       ClipboardItem(
@@ -708,16 +754,7 @@ class _FilesDrawerState extends State<FilesDrawer> {
         isDirectory: entry.isDirectory,
         operation: operation,
         remote: _remote,
-      ),
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          operation == ClipboardOperation.copy
-              ? '${entry.name} adicionado à área de transferência (copiar).'
-              : '${entry.name} adicionado à área de transferência (mover).',
-        ),
-        duration: const Duration(seconds: 2),
+        sshSession: _remote ? widget.controller.sshSession : null,
       ),
     );
   }
@@ -801,20 +838,17 @@ class _FilesDrawerState extends State<FilesDrawer> {
         if (await widget.controller.shellPathExists(target)) {
           error = 'Já existe um item com esse nome.';
         } else {
-          final command = switch (kind) {
-            _CreateKind.folder => 'mkdir -- ${_quoteShellPath(target)}',
-            _CreateKind.file => 'touch -- ${_quoteShellPath(target)}',
-            _CreateKind.link =>
-              'ln -s -- ${_quoteShellPath(request.target ?? '')} '
-                  '${_quoteShellPath(target)}',
+          final created = switch (kind) {
+            _CreateKind.folder => await widget.controller.createShellDirectory(
+              target,
+            ),
+            _CreateKind.file => await widget.controller.createShellFile(target),
+            _CreateKind.link => await widget.controller.createShellLink(
+              request.target ?? '',
+              target,
+            ),
           };
-          final output = await widget.controller.runShellCommand(
-            '$command && printf "__TERMUP_CREATE_OK__"',
-            hideTrailingPrompt: true,
-          );
-          if (output == null || !output.contains('__TERMUP_CREATE_OK__')) {
-            error = failure;
-          }
+          if (!created) error = failure;
         }
       } else if (await FileSystemEntity.type(target) !=
           FileSystemEntityType.notFound) {
@@ -1077,12 +1111,40 @@ class _FilesDrawerState extends State<FilesDrawer> {
           border: Border(top: BorderSide(color: context.appColors.line)),
         ),
         child: Align(
-          alignment: Alignment.centerRight,
+          alignment: Alignment.center,
           child: Wrap(
-            alignment: WrapAlignment.end,
+            alignment: WrapAlignment.center,
             spacing: Space.gap,
             runSpacing: Space.gap,
             children: [
+              _groupedActions([
+                _FilesGroupedActionButton(
+                  tooltip: 'Abrir GitGUI',
+                  onTap: widget.onOpenGit == null
+                      ? null
+                      : () => widget.onOpenGit!(_path),
+                  iconBuilder: (color) => SvgIcon(
+                    'assets/icons/git-scm.svg',
+                    size: IconSize.base,
+                    colorFilter: widget.onOpenGit == null
+                        ? ColorFilter.mode(color, BlendMode.srcIn)
+                        : null,
+                  ),
+                ),
+                _FilesGroupedActionButton(
+                  tooltip: 'Abrir Docker',
+                  onTap: widget.onOpenDocker == null
+                      ? null
+                      : () => widget.onOpenDocker!(_path),
+                  iconBuilder: (color) => SvgIcon(
+                    'assets/icons/docker.svg',
+                    size: IconSize.base,
+                    colorFilter: widget.onOpenDocker == null
+                        ? ColorFilter.mode(color, BlendMode.srcIn)
+                        : null,
+                  ),
+                ),
+              ]),
               _groupedActions([
                 _FilesGroupedActionButton(
                   icon: Icons.add_rounded,
@@ -1103,40 +1165,35 @@ class _FilesDrawerState extends State<FilesDrawer> {
                       : 'Adicionar aos favoritos',
                   onTap: _showFavoritesDialog,
                 ),
+              ]),
+              _groupedActions([
                 _FilesGroupedActionButton(
-                  icon: Icons.visibility_rounded,
-                  tooltip: 'Configurações de exibição',
-                  onTap: _showDisplaySettingsDialog,
+                  icon: _filesSettings.showHidden
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
+                  tooltip: _filesSettings.showHidden
+                      ? 'Ocultar arquivos ocultos'
+                      : 'Mostrar arquivos ocultos',
+                  onTap: _toggleHiddenFiles,
+                ),
+                _FilesGroupedActionButton(
+                  icon: Icons.view_list_rounded,
+                  tooltip: 'Exibir em lista',
+                  selected: _filesSettings.layout == FilesLayout.list,
+                  onTap: () => _setFilesLayout(FilesLayout.list),
+                ),
+                _FilesGroupedActionButton(
+                  icon: Icons.grid_view_rounded,
+                  tooltip: 'Exibir em grade',
+                  selected: _filesSettings.layout == FilesLayout.inline,
+                  onTap: () => _setFilesLayout(FilesLayout.inline),
                 ),
               ]),
               _groupedActions([
                 _FilesGroupedActionButton(
-                  tooltip: 'Abrir GitGUI',
-                  onTap: widget.onOpenGit == null
-                      ? null
-                      : () => widget.onOpenGit!(_path),
-                  iconBuilder: (color) => SvgPicture.asset(
-                    'assets/icons/git-scm.svg',
-                    width: IconSize.base,
-                    height: IconSize.base,
-                    colorFilter: widget.onOpenGit == null
-                        ? ColorFilter.mode(color, BlendMode.srcIn)
-                        : null,
-                  ),
-                ),
-                _FilesGroupedActionButton(
-                  tooltip: 'Abrir Docker',
-                  onTap: widget.onOpenDocker == null
-                      ? null
-                      : () => widget.onOpenDocker!(_path),
-                  iconBuilder: (color) => SvgPicture.asset(
-                    'assets/icons/docker.svg',
-                    width: IconSize.base,
-                    height: IconSize.base,
-                    colorFilter: widget.onOpenDocker == null
-                        ? ColorFilter.mode(color, BlendMode.srcIn)
-                        : null,
-                  ),
+                  icon: Icons.lan_rounded,
+                  tooltip: 'Conexões SSH',
+                  onTap: _openSshConnections,
                 ),
               ]),
             ],
@@ -1818,8 +1875,6 @@ class _CreateRadioDot extends StatelessWidget {
   }
 }
 
-String _quoteShellPath(String value) => "'${value.replaceAll("'", "'\\''")}'";
-
 class _FavoriteRequest {
   const _FavoriteRequest({
     required this.name,
@@ -2050,179 +2105,6 @@ class _FavoriteDialogState extends State<_FavoriteDialog> {
                         ),
                       ),
                     ],
-                  ],
-                ),
-              ),
-            ),
-            Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Container(
-              color: context.appColors.panel,
-              padding: const EdgeInsets.all(Space.pad),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _FilesDialogButton(
-                      label: 'CANCELAR',
-                      onTap: () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                  const SizedBox(width: Space.gap),
-                  Expanded(
-                    child: _FilesDialogButton(label: 'SALVAR', onTap: _submit),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DisplaySettingsDialog extends StatefulWidget {
-  const _DisplaySettingsDialog({required this.initial});
-
-  final FilesSettings initial;
-
-  @override
-  State<_DisplaySettingsDialog> createState() => _DisplaySettingsDialogState();
-}
-
-class _DisplaySettingsDialogState extends State<_DisplaySettingsDialog> {
-  late bool _showHidden = widget.initial.showHidden;
-  late FilesLayout _layout = widget.initial.layout;
-
-  void _submit() {
-    Navigator.of(
-      context,
-    ).pop(FilesSettings(showHidden: _showHidden, layout: _layout));
-  }
-
-  Widget _hiddenToggle() {
-    return InkWell(
-      onTap: () => setState(() => _showHidden = !_showHidden),
-      borderRadius: BorderRadius.circular(Corner.radius),
-      hoverColor: context.appColors.hover,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: Checkbox(
-                value: _showHidden,
-                onChanged: (value) =>
-                    setState(() => _showHidden = value ?? false),
-                activeColor: context.appColors.accent,
-                checkColor: context.appColors.bg,
-                side: BorderSide(color: context.appColors.line, width: 2),
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
-              ),
-            ),
-            const SizedBox(width: Space.gap),
-            Expanded(
-              child: Text(
-                'Mostrar arquivos ocultos',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  color: context.appColors.text,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _layoutOptions() {
-    return Container(
-      decoration: BoxDecoration(
-        color: context.appColors.panel,
-        borderRadius: BorderRadius.circular(Corner.radius),
-        border: Border.all(color: context.appColors.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          _CreateKindRow(
-            label: 'Grade',
-            selected: _layout == FilesLayout.inline,
-            onTap: () => setState(() => _layout = FilesLayout.inline),
-          ),
-          Divider(height: 1, thickness: 1, color: context.appColors.line),
-          _CreateKindRow(
-            label: 'Lista',
-            selected: _layout == FilesLayout.list,
-            onTap: () => setState(() => _layout = FilesLayout.list),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      insetPadding: const EdgeInsets.all(Space.gap),
-      backgroundColor: context.appColors.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 16,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Corner.radius),
-        side: BorderSide(color: context.appColors.line),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 640),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              color: context.appColors.bg,
-              padding: const EdgeInsets.all(Space.pad),
-              child: Text(
-                'Exibição',
-                style: TextStyle(
-                  fontSize: Type.base,
-                  fontWeight: FontWeight.w600,
-                  color: context.appColors.text,
-                ),
-              ),
-            ),
-            Divider(height: 1, thickness: 1, color: context.appColors.line),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(Space.pad),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _DetailLabel('Arquivos'),
-                    const SizedBox(height: Space.gap),
-                    _hiddenToggle(),
-                    const SizedBox(height: Space.pad),
-                    const _DetailLabel('Visualização'),
-                    const SizedBox(height: Space.gap),
-                    _layoutOptions(),
-                    const SizedBox(height: Space.gap),
-                    Text(
-                      switch (_layout) {
-                        FilesLayout.list =>
-                          'Tabela com ícone, nome e data de modificação.',
-                        FilesLayout.inline =>
-                          'Ícone ao lado do nome, em uma única linha.',
-                      },
-                      style: TextStyle(
-                        fontSize: Type.base,
-                        height: 1.4,
-                        color: context.appColors.muted,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -2550,18 +2432,20 @@ class _FilesGroupedActionButton extends StatelessWidget {
     this.iconBuilder,
     required this.tooltip,
     required this.onTap,
+    this.selected = false,
   }) : assert(icon != null || iconBuilder != null);
 
   final IconData? icon;
   final Widget Function(Color color)? iconBuilder;
   final String tooltip;
   final VoidCallback? onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
     final color = enabled
-        ? context.appColors.text
+        ? (selected ? context.appColors.accent : context.appColors.text)
         : context.appColors.muted.withValues(alpha: 0.35);
     return Tooltip(
       message: tooltip,

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'terminal_controller.dart';
 
-/// Reads a binary file locally or through the active shell.
+/// Reads a binary file locally or through the active shell/SSH session.
 Future<Uint8List> readBinaryFile({
   required TerminalController controller,
   required String path,
@@ -14,14 +14,7 @@ Future<Uint8List> readBinaryFile({
     return File(path).readAsBytes();
   }
 
-  final output = await controller.runShellCommand(
-    'base64 < ${quoteShellPath(path)}',
-    hideTrailingPrompt: true,
-    timeout: const Duration(seconds: 30),
-  );
-  if (output == null) throw StateError('read failed');
-  final encoded = output.replaceAll(RegExp(r'\s'), '');
-  return encoded.isEmpty ? Uint8List(0) : base64Decode(encoded);
+  return controller.readRemoteFileBytes(path);
 }
 
 /// Reads a UTF-8 text file locally or through the active shell.
@@ -50,17 +43,7 @@ Future<void> writeTextFile({
     return;
   }
 
-  const marker = '__TERMUP_WRITE_OK__';
-  final encoded = base64Encode(utf8.encode(content));
-  final output = await controller.runShellCommand(
-    "printf '%s' '$encoded' | base64 -d > ${quoteShellPath(path)} "
-    "&& printf '$marker'",
-    hideTrailingPrompt: true,
-    timeout: const Duration(seconds: 30),
-  );
-  if (output == null || !output.contains(marker)) {
-    throw StateError('write failed');
-  }
+  await controller.writeRemoteTextFile(path, content);
 }
 
 /// Single-quotes [value] for a POSIX shell, escaping embedded quotes.

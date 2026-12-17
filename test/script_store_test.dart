@@ -212,4 +212,61 @@ void main() {
       p.join(defaultHomeDirectory(), 'bin/deploy.sh'),
     );
   });
+
+  test('persists environment variables per entry', () async {
+    final file = scriptFile();
+    final store = newStore();
+    await store.load();
+
+    final entry = await store.create(
+      name: 'deploy',
+      path: file.path,
+      environment: const {'API_URL': 'https://example.test', 'DEBUG': '1'},
+    );
+    expect(entry.environment, {
+      'API_URL': 'https://example.test',
+      'DEBUG': '1',
+    });
+
+    final reloaded = newStore();
+    await reloaded.load();
+    expect(reloaded.entries.single.environment, {
+      'API_URL': 'https://example.test',
+      'DEBUG': '1',
+    });
+
+    await reloaded.update(
+      reloaded.entries.single.copyWith(environment: const {'ONLY': 'yes'}),
+    );
+    final again = newStore();
+    await again.load();
+    expect(again.entries.single.environment, {'ONLY': 'yes'});
+
+    await again.update(again.entries.single.copyWith(environment: const {}));
+    final cleared = newStore();
+    await cleared.load();
+    expect(cleared.entries.single.environment, isEmpty);
+  });
+
+  test('ignores invalid environment names from the file', () async {
+    registry.parent.createSync(recursive: true);
+    registry.writeAsStringSync(
+      jsonEncode({
+        'version': 1,
+        'scripts': [
+          {
+            'id': 'old',
+            'name': 'old',
+            'path': '/tmp/old.sh',
+            'environment': {'OK_1': 'yes', '1BAD': 'no', 'A=B': 'no'},
+          },
+        ],
+      }),
+    );
+
+    final store = newStore();
+    await store.load();
+
+    expect(store.entries.single.environment, {'OK_1': 'yes'});
+  });
 }

@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -180,7 +184,9 @@ class CodeViewerDrawer extends StatefulWidget {
 
 class _CodeViewerDrawerState extends State<CodeViewerDrawer> {
   bool _loading = true;
+  bool _saving = false;
   String? _error;
+  String? _saveError;
   CodeLineEditingController? _editingController;
   CodeLanguage? _language;
 
@@ -227,6 +233,31 @@ class _CodeViewerDrawerState extends State<CodeViewerDrawer> {
     }
   }
 
+  Future<void> _save() async {
+    final editingController = _editingController;
+    if (_saving || editingController == null) return;
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    try {
+      await writeTextFile(
+        controller: widget.controller,
+        path: widget.path,
+        remote: widget.remote,
+        content: editingController.text,
+      );
+      if (!mounted) return;
+      setState(() => _saving = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saveError = 'Não foi possível salvar o arquivo.';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Align(
@@ -258,8 +289,31 @@ class _CodeViewerDrawerState extends State<CodeViewerDrawer> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _titleBar(),
-                    _pathBar(),
-                    Expanded(child: _body()),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_saveError != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Space.pad,
+                                vertical: Space.gap,
+                              ),
+                              color: context.appColors.danger.withValues(
+                                alpha: 0.15,
+                              ),
+                              child: Text(
+                                _saveError!,
+                                style: TextStyle(
+                                  fontSize: Type.base,
+                                  color: context.appColors.danger,
+                                ),
+                              ),
+                            ),
+                          Expanded(child: _body()),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -314,33 +368,61 @@ class _CodeViewerDrawerState extends State<CodeViewerDrawer> {
     );
   }
 
-  Widget _pathBar() {
-    return Material(
-      color: context.appColors.panel,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Space.pad,
-          vertical: Space.gap,
-        ),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.appColors.line)),
-        ),
-        child: Tooltip(
-          message: widget.path,
-          waitDuration: const Duration(milliseconds: 500),
-          child: Text(
-            widget.path,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: Type.base,
-              fontFamily: Palette.mono,
-              color: context.appColors.text,
-            ),
-          ),
-        ),
-      ),
+  Future<void> _showContextMenu(Offset globalPosition) async {
+    const menuWidth = 200.0;
+    const itemHeight = 40.0;
+    const menuHeight = 3 * itemHeight + 2 * Space.gap;
+    final media = MediaQuery.sizeOf(context);
+    final left = math.max(
+      Space.gap,
+      math.min(globalPosition.dx, media.width - menuWidth - Space.gap),
     );
+    final top = math.max(
+      Space.gap,
+      math.min(globalPosition.dy, media.height - menuHeight - Space.gap),
+    );
+    final action = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Menu do editor',
+      barrierColor: Colors.transparent,
+      transitionDuration: Duration.zero,
+      pageBuilder: (dialogContext, _, _) {
+        return Focus(
+          autofocus: true,
+          onKeyEvent: (node, event) {
+            if (event is KeyDownEvent &&
+                event.logicalKey == LogicalKeyboardKey.escape) {
+              Navigator.of(dialogContext).pop();
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Stack(
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                child: _CodeContextMenu(
+                  onAction: (value) => Navigator.of(dialogContext).pop(value),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      transitionBuilder: (_, _, _, child) => child,
+    );
+    final editingController = _editingController;
+    if (!mounted || action == null || editingController == null) return;
+    switch (action) {
+      case 'copy':
+        await editingController.copy();
+      case 'paste':
+        editingController.paste();
+      case 'save':
+        await _save();
+    }
   }
 
   Widget _body() {
@@ -378,63 +460,157 @@ class _CodeViewerDrawerState extends State<CodeViewerDrawer> {
       'root': TextStyle(color: colors.text),
     };
 
-    return CodeEditor(
-      controller: _editingController,
-      readOnly: true,
-      showCursorWhenReadOnly: false,
-      wordWrap: false,
-      style: CodeEditorStyle(
-        fontSize: 15,
-        fontFamily: Palette.mono,
-        fontFamilyFallback: const [
-          'JetBrains Mono',
-          'Fira Code',
-          'IBM Plex Mono',
-          'DejaVu Sans Mono',
-          'Menlo',
-          'Consolas',
-        ],
-        fontHeight: 1.45,
-        textColor: colors.text,
-        backgroundColor: colors.surface,
-        selectionColor: colors.accent.withValues(alpha: 0.25),
-        cursorColor: colors.accent,
-        cursorLineColor: colors.line.withValues(alpha: 0.35),
-        chunkIndicatorColor: colors.muted,
-        codeTheme: CodeHighlightTheme(
-          languages: {language.id: CodeHighlightThemeMode(mode: language.mode)},
-          theme: codeTheme,
+    return Listener(
+      onPointerDown: (event) {
+        if ((event.buttons & kSecondaryMouseButton) != 0) {
+          unawaited(_showContextMenu(event.position));
+        }
+      },
+      child: CodeEditor(
+        controller: _editingController,
+        readOnly: false,
+        wordWrap: false,
+        style: CodeEditorStyle(
+          fontSize: 15,
+          fontFamily: Palette.mono,
+          fontFamilyFallback: const [
+            'JetBrains Mono',
+            'Fira Code',
+            'IBM Plex Mono',
+            'DejaVu Sans Mono',
+            'Menlo',
+            'Consolas',
+          ],
+          fontHeight: 1.45,
+          textColor: colors.text,
+          backgroundColor: colors.surface,
+          selectionColor: colors.accent.withValues(alpha: 0.25),
+          cursorColor: colors.accent,
+          cursorLineColor: colors.line.withValues(alpha: 0.35),
+          chunkIndicatorColor: colors.muted,
+          codeTheme: CodeHighlightTheme(
+            languages: {
+              language.id: CodeHighlightThemeMode(mode: language.mode),
+            },
+            theme: codeTheme,
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        margin: EdgeInsets.zero,
+        indicatorBuilder:
+            (context, editingController, chunkController, notifier) {
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DefaultCodeLineNumber(
+                    controller: editingController,
+                    notifier: notifier,
+                    textStyle: TextStyle(
+                      fontSize: 13,
+                      fontFamily: Palette.mono,
+                      color: colors.muted,
+                    ),
+                    focusedTextStyle: TextStyle(
+                      fontSize: 13,
+                      fontFamily: Palette.mono,
+                      color: colors.text,
+                    ),
+                  ),
+                  DefaultCodeChunkIndicator(
+                    width: 18,
+                    controller: chunkController,
+                    notifier: notifier,
+                  ),
+                ],
+              );
+            },
+      ),
+    );
+  }
+}
+
+class _CodeContextMenu extends StatelessWidget {
+  const _CodeContextMenu({required this.onAction});
+
+  final ValueChanged<String> onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.appColors.panel,
+      elevation: 16,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+        side: BorderSide(color: context.appColors.line),
+      ),
+      child: SizedBox(
+        width: 200,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.gap),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _CodeMenuAction(
+                icon: Icons.content_copy_rounded,
+                label: 'Copiar',
+                onTap: () => onAction('copy'),
+              ),
+              _CodeMenuAction(
+                icon: Icons.content_paste_rounded,
+                label: 'Colar',
+                onTap: () => onAction('paste'),
+              ),
+              _CodeMenuAction(
+                icon: Icons.save_rounded,
+                label: 'Salvar',
+                onTap: () => onAction('save'),
+              ),
+            ],
+          ),
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      margin: EdgeInsets.zero,
-      indicatorBuilder:
-          (context, editingController, chunkController, notifier) {
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DefaultCodeLineNumber(
-                  controller: editingController,
-                  notifier: notifier,
-                  textStyle: TextStyle(
-                    fontSize: 13,
-                    fontFamily: Palette.mono,
-                    color: colors.muted,
-                  ),
-                  focusedTextStyle: TextStyle(
-                    fontSize: 13,
-                    fontFamily: Palette.mono,
-                    color: colors.text,
-                  ),
+    );
+  }
+}
+
+class _CodeMenuAction extends StatelessWidget {
+  const _CodeMenuAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      mouseCursor: SystemMouseCursors.click,
+      hoverColor: context.appColors.hover,
+      child: SizedBox(
+        height: 40,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: context.appColors.muted),
+              const SizedBox(width: Space.gap),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  color: context.appColors.text,
                 ),
-                DefaultCodeChunkIndicator(
-                  width: 18,
-                  controller: chunkController,
-                  notifier: notifier,
-                ),
-              ],
-            );
-          },
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

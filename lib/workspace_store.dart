@@ -15,30 +15,56 @@ class WorkspaceTabState {
   const WorkspaceTabState({
     required this.directory,
     this.view = WorkspaceView.terminal,
+    this.sshConnectionId,
+    this.sshConnectionName,
   });
 
   final String directory;
   final WorkspaceView view;
+  final String? sshConnectionId;
+  final String? sshConnectionName;
 
-  WorkspaceTabState copyWith({String? directory, WorkspaceView? view}) {
+  WorkspaceTabState copyWith({
+    String? directory,
+    WorkspaceView? view,
+    String? sshConnectionId,
+    String? sshConnectionName,
+  }) {
     return WorkspaceTabState(
       directory: directory ?? this.directory,
       view: view ?? this.view,
+      sshConnectionId: sshConnectionId ?? this.sshConnectionId,
+      sshConnectionName: sshConnectionName ?? this.sshConnectionName,
     );
   }
 
-  Map<String, Object?> toJson() => {'directory': directory, 'view': view.name};
+  Map<String, Object?> toJson() => {
+    'directory': directory,
+    'view': view.name,
+    if (sshConnectionId != null) 'sshConnectionId': sshConnectionId,
+    if (sshConnectionName != null) 'sshConnectionName': sshConnectionName,
+  };
 
   static WorkspaceTabState? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final directory = raw['directory'];
     if (directory is! String || directory.trim().isEmpty) return null;
     final view = raw['view'];
+    final rawConnectionId = raw['sshConnectionId'];
+    final rawConnectionName = raw['sshConnectionName'];
+    final connectionId = rawConnectionId is String
+        ? rawConnectionId.trim()
+        : '';
+    final connectionName = rawConnectionName is String
+        ? rawConnectionName.trim()
+        : '';
     return WorkspaceTabState(
       directory: directory.trim(),
       view: view == 'explorer'
           ? WorkspaceView.explorer
           : WorkspaceView.terminal,
+      sshConnectionId: connectionId.isEmpty ? null : connectionId,
+      sshConnectionName: connectionName.isEmpty ? null : connectionName,
     );
   }
 
@@ -46,10 +72,13 @@ class WorkspaceTabState {
   bool operator ==(Object other) =>
       other is WorkspaceTabState &&
       other.directory == directory &&
-      other.view == view;
+      other.view == view &&
+      other.sshConnectionId == sshConnectionId &&
+      other.sshConnectionName == sshConnectionName;
 
   @override
-  int get hashCode => Object.hash(directory, view);
+  int get hashCode =>
+      Object.hash(directory, view, sshConnectionId, sshConnectionName);
 }
 
 /// Persisted list of tabs plus the active index.

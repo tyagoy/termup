@@ -60,6 +60,13 @@ services:
     expect(find.text('db'), findsOneWidget);
     expect(find.text('nginx:alpine'), findsOneWidget);
     expect(find.text('postgres:16'), findsOneWidget);
+    expect(find.byTooltip('Executar web'), findsNothing);
+    expect(find.byTooltip('Executar db'), findsNothing);
+    final checkboxes = tester.widgetList<Checkbox>(find.byType(Checkbox));
+    expect(checkboxes, isNotEmpty);
+    for (final checkbox in checkboxes) {
+      expect(checkbox.mouseCursor, SystemMouseCursors.click);
+    }
 
     await tester.tap(find.text('web'));
     await tester.pumpAndSettle();

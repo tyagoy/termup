@@ -75,6 +75,25 @@ void main() {
     expect(reloaded!.tabs.single.directory, '/tmp/c');
   });
 
+  test('persists SSH workspace metadata without secrets', () async {
+    await store.save(const [
+      WorkspaceTabState(
+        directory: '/home/remoto',
+        view: WorkspaceView.explorer,
+        sshConnectionId: 'conn-1',
+        sshConnectionName: 'Servidor',
+      ),
+    ], 0);
+
+    final reloaded = await store.load();
+
+    expect(reloaded, isNotNull);
+    final tab = reloaded!.tabs.single;
+    expect(tab.directory, '/home/remoto');
+    expect(tab.sshConnectionId, 'conn-1');
+    expect(tab.sshConnectionName, 'Servidor');
+  });
+
   test('falls back to a fresh workspace for corrupt files', () async {
     file.parent.createSync(recursive: true);
     file.writeAsStringSync('{ not json');

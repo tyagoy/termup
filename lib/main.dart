@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:path/path.dart' as p;
 import 'package:xterm3/xterm.dart' as xterm;
@@ -23,7 +22,12 @@ import 'search_dialog.dart';
 import 'script_store.dart';
 import 'settings_drawer.dart';
 import 'settings_store.dart';
+import 'ssh_connection_store.dart';
+import 'ssh_connections_drawer.dart' show connectSshWithDialogs;
+import 'ssh_session.dart';
+import 'svg_icon.dart';
 import 'terminal_controller.dart';
+import 'terminal_link.dart';
 import 'terminal_themes.dart';
 import 'workspace_store.dart';
 
@@ -148,12 +152,22 @@ class _TerminalTab {
     required this.controller,
     required this.directory,
     this.view = WorkspaceView.terminal,
-  }) : lastObservedDirectory = controller.currentDirectory;
+    this.sshConnection,
+    this.sshSession,
+    String? sshConnectionId,
+    String? sshConnectionName,
+  }) : lastObservedDirectory = controller.currentDirectory,
+       sshConnectionId = sshConnectionId ?? sshConnection?.id,
+       sshConnectionName = sshConnectionName ?? sshConnection?.name;
 
   final TerminalController controller;
   String directory;
   String lastObservedDirectory;
   WorkspaceView view;
+  SshConnection? sshConnection;
+  String? sshConnectionId;
+  String? sshConnectionName;
+  SshSession? sshSession;
 
   _DrawerKind? toolDrawer;
   bool toolDrawerOpen = false;
@@ -174,6 +188,7 @@ class _TerminalPageState extends State<TerminalPage> {
   final FocusNode _dockerOverlayFocus = FocusNode(debugLabel: 'docker-overlay');
   final ScriptStore _store = ScriptStore();
   final ClipboardStore _clipboard = ClipboardStore();
+  final SshConnectionStore _sshConnections = SshConnectionStore();
   final List<_TerminalTab> _tabs = [];
 
   int _activeTab = 0;
@@ -181,6 +196,9 @@ class _TerminalPageState extends State<TerminalPage> {
   String _searchPattern = '';
   Color _searchColor = defaultSearchColor;
   final List<xterm.TerminalHighlight> _searchHighlights = [];
+  TerminalLinkSpan? _hoveredTerminalLink;
+  TerminalController? _hoveredTerminalLinkController;
+  xterm.TerminalUnderline? _hoveredTerminalLinkUnderline;
   final Map<TerminalController, VoidCallback> _bufferListeners = {};
   Timer? _searchDebounce;
 
@@ -198,16 +216,23 @@ class _TerminalPageState extends State<TerminalPage> {
     super.initState();
     widget.settingsStore.addListener(_onSettingsChanged);
     unawaited(_store.load());
+    unawaited(_sshConnections.load());
 
     final snapshot = widget.initialWorkspaces;
     if (snapshot != null && snapshot.tabs.isNotEmpty) {
       for (final state in snapshot.tabs) {
+        final isSsh = state.sshConnectionId != null;
+        final directory = isSsh
+            ? (state.directory.trim().isEmpty ? '/' : state.directory)
+            : _validDirectory(state.directory);
         final tab = _createTab(
-          directory: _validDirectory(state.directory),
+          directory: directory,
           view: state.view,
+          sshConnectionId: state.sshConnectionId,
+          sshConnectionName: state.sshConnectionName,
         );
         _tabs.add(tab);
-        unawaited(tab.controller.start());
+        if (!isSsh) unawaited(tab.controller.start());
       }
       _activeTab = snapshot.active.clamp(0, _tabs.length - 1);
     }
@@ -241,10 +266,15 @@ class _TerminalPageState extends State<TerminalPage> {
   _TerminalTab _createTab({
     required String directory,
     WorkspaceView view = WorkspaceView.terminal,
+    SshConnection? sshConnection,
+    SshSession? sshSession,
+    String? sshConnectionId,
+    String? sshConnectionName,
   }) {
     final controller = TerminalController(
       initialDirectory: directory,
       shell: _terminalSettings.shell,
+      sshSession: sshSession,
     );
     controller.addListener(_onShellChanged);
     _listenToBuffer(controller);
@@ -252,7 +282,108 @@ class _TerminalPageState extends State<TerminalPage> {
       controller: controller,
       directory: directory,
       view: view,
+      sshConnection: sshConnection,
+      sshSession: sshSession,
+      sshConnectionId: sshConnectionId,
+      sshConnectionName: sshConnectionName,
     );
+  }
+
+  void _watchSshSession(_TerminalTab tab, SshSession session) {
+    void disconnected() {
+      if (!mounted || !_tabs.contains(tab) || tab.sshSession != session) return;
+      setState(() {
+        tab.sshSession = null;
+        tab.toolDrawerOpen = false;
+        tab.gitOverlayOpen = false;
+        tab.dockerOverlayOpen = false;
+      });
+    }
+
+    unawaited(
+      session.done.then(
+        (_) => disconnected(),
+        onError: (Object _) => disconnected(),
+      ),
+    );
+  }
+
+  Future<void> _openSshWorkspace(
+    SshConnection connection,
+    SshSession session,
+    String directory,
+  ) async {
+    if (!mounted) {
+      await session.close();
+      return;
+    }
+    final tab = _createTab(
+      directory: directory,
+      sshConnection: connection,
+      sshSession: session,
+    );
+    _clearTerminalLinkHover();
+    setState(() {
+      _tabs.add(tab);
+      _activeTab = _tabs.length - 1;
+    });
+    _watchSshSession(tab, session);
+    unawaited(tab.controller.start());
+    _persistWorkspaces();
+    _syncWindowTitle();
+    _applySearchHighlights();
+    _focusActiveSurface();
+  }
+
+  Future<void> _reconnectSshTab(_TerminalTab tab) async {
+    if (!mounted || tab.sshConnectionId == null) return;
+    try {
+      if (!_sshConnections.isLoaded) {
+        await _sshConnections.load();
+      }
+      if (!mounted) return;
+      SshConnection? connection;
+      for (final item in _sshConnections.connections) {
+        if (item.id == tab.sshConnectionId) {
+          connection = item;
+          break;
+        }
+      }
+      if (connection == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Conexão SSH não encontrada nas configurações.'),
+          ),
+        );
+        return;
+      }
+      final session = await connectSshWithDialogs(context, connection);
+      if (!mounted || !_tabs.contains(tab)) {
+        await session.close();
+        return;
+      }
+      setState(() {
+        tab.sshConnection = connection;
+        tab.sshConnectionName = connection!.name;
+        tab.sshSession = session;
+      });
+      _watchSshSession(tab, session);
+      unawaited(
+        tab.controller.attachSshSession(session, directory: tab.directory),
+      );
+    } on SshConnectionException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Não foi possível reconectar a sessão SSH.'),
+        ),
+      );
+    }
   }
 
   void _persistWorkspaces() {
@@ -261,7 +392,12 @@ class _TerminalPageState extends State<TerminalPage> {
     unawaited(
       store.save([
         for (final tab in _tabs)
-          WorkspaceTabState(directory: tab.directory, view: tab.view),
+          WorkspaceTabState(
+            directory: tab.directory,
+            view: tab.view,
+            sshConnectionId: tab.sshConnectionId,
+            sshConnectionName: tab.sshConnectionName,
+          ),
       ], _activeTab),
     );
   }
@@ -310,6 +446,7 @@ class _TerminalPageState extends State<TerminalPage> {
     for (final tab in _tabs) {
       tab.controller.removeListener(_onShellChanged);
       tab.controller.dispose();
+      unawaited(tab.sshSession?.close());
     }
     _terminalFocus.dispose();
     _explorerFocus.dispose();
@@ -318,6 +455,7 @@ class _TerminalPageState extends State<TerminalPage> {
     _dockerOverlayFocus.dispose();
     _clipboard.dispose();
     _clearSearchHighlights();
+    _clearTerminalLinkHover();
     _viewController.dispose();
     super.dispose();
   }
@@ -325,6 +463,7 @@ class _TerminalPageState extends State<TerminalPage> {
   void _addTab({String? directory}) {
     final start = _validDirectory(directory ?? _activeWorkspace.directory);
     final tab = _createTab(directory: start);
+    _clearTerminalLinkHover();
     setState(() {
       _tabs.add(tab);
       _activeTab = _tabs.length - 1;
@@ -337,6 +476,7 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 
   Future<void> _syncWorkspaceFromShell(_TerminalTab tab) async {
+    if (tab.sshConnectionId != null && tab.sshSession == null) return;
     final controller = tab.controller;
     if (await controller.isRemoteShell(force: true)) {
       await controller.resolveCurrentDirectoryFromShell();
@@ -358,6 +498,7 @@ class _TerminalPageState extends State<TerminalPage> {
 
   void _selectTab(int index) {
     if (index == _activeTab) return;
+    _clearTerminalLinkHover();
     setState(() => _activeTab = index);
     unawaited(_syncWorkspaceFromShell(_activeWorkspace));
     _persistWorkspaces();
@@ -366,14 +507,21 @@ class _TerminalPageState extends State<TerminalPage> {
     _focusActiveSurface();
   }
 
-  void _closeTab(int index) {
-    if (_tabs.length <= 1) return;
-    final tab = _tabs[index];
+  void _detachTab(_TerminalTab tab) {
     tab.controller.removeListener(_onShellChanged);
     final bufferListener = _bufferListeners.remove(tab.controller);
     if (bufferListener != null) {
       tab.controller.terminal.removeListener(bufferListener);
     }
+    tab.controller.dispose();
+    unawaited(tab.sshSession?.close());
+  }
+
+  void _closeTab(int index) {
+    if (_tabs.length <= 1) return;
+    final tab = _tabs[index];
+    _detachTab(tab);
+    _clearTerminalLinkHover();
 
     setState(() {
       _tabs.removeAt(index);
@@ -381,7 +529,27 @@ class _TerminalPageState extends State<TerminalPage> {
       if (_activeTab >= _tabs.length) _activeTab = _tabs.length - 1;
     });
 
-    tab.controller.dispose();
+    _persistWorkspaces();
+    _syncWindowTitle();
+    _applySearchHighlights();
+    _focusActiveSurface();
+  }
+
+  void _closeDisconnectedSshTab(_TerminalTab tab) {
+    final index = _tabs.indexOf(tab);
+    if (index < 0) return;
+    if (_tabs.length > 1) {
+      _closeTab(index);
+      return;
+    }
+    final replacement = _createTab(directory: defaultHomeDirectory());
+    _detachTab(tab);
+    _clearTerminalLinkHover();
+    setState(() {
+      _tabs[0] = replacement;
+      _activeTab = 0;
+    });
+    unawaited(replacement.controller.start());
     _persistWorkspaces();
     _syncWindowTitle();
     _applySearchHighlights();
@@ -428,6 +596,7 @@ class _TerminalPageState extends State<TerminalPage> {
   void _openGitOverlay(String path) {
     final tab = _activeWorkspace;
     final firstMount = tab.gitOverlayPath.isEmpty;
+    _clearTerminalLinkHover();
     setState(() {
       tab.dockerOverlayOpen = false;
       tab.gitOverlayPath = path;
@@ -459,6 +628,7 @@ class _TerminalPageState extends State<TerminalPage> {
   void _openDockerOverlay(String path) {
     final tab = _activeWorkspace;
     final firstMount = tab.dockerOverlayPath.isEmpty;
+    _clearTerminalLinkHover();
     setState(() {
       tab.gitOverlayOpen = false;
       tab.dockerOverlayPath = path;
@@ -503,6 +673,7 @@ class _TerminalPageState extends State<TerminalPage> {
   void _setView(WorkspaceView view) {
     final tab = _activeWorkspace;
     if (tab.view == view) return;
+    _clearTerminalLinkHover();
     setState(() {
       tab.view = view;
       tab.toolDrawerOpen = false;
@@ -537,6 +708,7 @@ class _TerminalPageState extends State<TerminalPage> {
       _closeDrawer();
       return;
     }
+    _clearTerminalLinkHover();
     setState(() {
       tab.gitOverlayOpen = false;
       tab.dockerOverlayOpen = false;
@@ -551,6 +723,10 @@ class _TerminalPageState extends State<TerminalPage> {
 
   void _restartActiveShell() {
     final tab = _activeWorkspace;
+    if (tab.sshConnectionId != null && tab.sshSession == null) {
+      unawaited(_reconnectSshTab(tab));
+      return;
+    }
     unawaited(tab.controller.restart(directory: tab.directory));
     _terminalFocus.requestFocus();
   }
@@ -582,6 +758,80 @@ class _TerminalPageState extends State<TerminalPage> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  Future<void> _openTerminalLink(String raw) async {
+    final target = terminalLinkTarget(raw);
+    if (target == null) return;
+    try {
+      if (Platform.isLinux) {
+        await Process.start('xdg-open', [
+          target,
+        ], mode: ProcessStartMode.detached);
+      } else if (Platform.isMacOS) {
+        await Process.start('open', [target], mode: ProcessStartMode.detached);
+      } else if (Platform.isWindows) {
+        await Process.start('cmd', [
+          '/c',
+          'start',
+          '',
+          target,
+        ], mode: ProcessStartMode.detached);
+      }
+    } catch (_) {
+      // Sem aplicativo associado ou sem ambiente gráfico: ignora.
+    }
+  }
+
+  void _handleTerminalHover(
+    TerminalController controller,
+    xterm.CellOffset? offset,
+  ) {
+    if (!mounted || _tabs.isEmpty || !identical(controller, _controller)) {
+      return;
+    }
+    final link = offset == null
+        ? null
+        : terminalLinkAt(controller.terminal, offset);
+    final previous = _hoveredTerminalLink;
+    if (link == null && previous == null) return;
+    if (link != null &&
+        previous != null &&
+        identical(controller, _hoveredTerminalLinkController) &&
+        link.sameRangeAs(previous)) {
+      return;
+    }
+
+    _hoveredTerminalLinkUnderline?.dispose();
+    _hoveredTerminalLinkUnderline = null;
+    final underline = link == null
+        ? null
+        : _viewController.underline(
+            p1: controller.terminal.buffer.createAnchorFromOffset(
+              link.range.begin,
+            ),
+            p2: controller.terminal.buffer.createAnchorFromOffset(
+              link.range.end,
+            ),
+            color: terminalThemePreset(
+              _terminalSettings.colorScheme,
+            ).theme.foreground,
+          );
+    setState(() {
+      _hoveredTerminalLink = link;
+      _hoveredTerminalLinkController = link == null ? null : controller;
+      _hoveredTerminalLinkUnderline = underline;
+    });
+  }
+
+  void _clearTerminalLinkHover() {
+    if (_hoveredTerminalLink == null && _hoveredTerminalLinkUnderline == null) {
+      return;
+    }
+    _hoveredTerminalLinkUnderline?.dispose();
+    _hoveredTerminalLinkUnderline = null;
+    _hoveredTerminalLink = null;
+    _hoveredTerminalLinkController = null;
   }
 
   Future<void> _showTerminalMenu(
@@ -812,7 +1062,12 @@ class _TerminalPageState extends State<TerminalPage> {
     final terminalTheme = terminalThemePreset(
       terminalSettings.colorScheme,
     ).theme;
-    final shellDown = !controller.isRunning && controller.exitCode != null;
+    final disconnectedSsh =
+        tab.sshConnectionId != null && tab.sshSession == null;
+    final shellDown =
+        !disconnectedSsh &&
+        !controller.isRunning &&
+        controller.exitCode != null;
     final hasOpenTools =
         tab.toolDrawerOpen || tab.gitOverlayOpen || tab.dockerOverlayOpen;
 
@@ -838,239 +1093,262 @@ class _TerminalPageState extends State<TerminalPage> {
         },
         child: Focus(
           autofocus: true,
-          child: Column(
-            children: [
-              _TabBar(
-                tabs: _tabs,
-                activeIndex: _activeTab,
-                onSelect: _onTabTapped,
-                onAddTab: () => _addTab(),
-              ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final toolDrawerWidth = math.min(
-                      720.0,
-                      constraints.maxWidth,
-                    );
-                    final gitOverlayWidth = math.min(
-                      720.0,
-                      constraints.maxWidth,
-                    );
-                    final dockerOverlayWidth = math.min(
-                      820.0,
-                      constraints.maxWidth,
-                    );
-                    return Stack(
-                      fit: StackFit.expand,
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        if (tab.view == WorkspaceView.terminal) ...[
-                          Container(
-                            color: terminalTheme.background,
-                            padding: const EdgeInsets.all(Space.pad),
-                            child: xterm.TerminalView(
-                              controller.terminal,
-                              key: ValueKey(controller),
-                              controller: _viewController,
-                              theme: terminalTheme,
-                              textStyle: xterm.TerminalStyle(
-                                fontSize: terminalSettings.fontSize,
-                                height: 1.15,
-                                fontFamily: terminalSettings.fontFamily,
-                                fontFamilyFallback: const [
-                                  'JetBrains Mono',
-                                  'Fira Code',
-                                  'IBM Plex Mono',
-                                  'DejaVu Sans Mono',
-                                  'Menlo',
-                                  'Consolas',
-                                  'Liberation Mono',
-                                ],
-                              ),
-                              padding: EdgeInsets.zero,
-                              focusNode: _terminalFocus,
-                              autofocus: false,
-                              onKeyEvent: _handleTerminalKey,
-                              onSecondaryTapUp: _showTerminalMenu,
-                            ),
-                          ),
-                          if (shellDown)
-                            Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: Space.pad,
-                              child: Center(
-                                child: _ExitPill(
-                                  code: controller.exitCode!,
-                                  onRestart: _restartActiveShell,
-                                ),
-                              ),
-                            ),
-                        ] else
-                          Focus(
-                            focusNode: _explorerFocus,
-                            child: FilesDrawer(
-                              key: ValueKey(controller),
-                              controller: controller,
-                              path: tab.directory,
-                              visible: true,
-                              onNavigate: _navigateWorkspace,
-                              onClose: () => _setView(WorkspaceView.terminal),
-                              onOpenGit: _openGitOverlay,
-                              onOpenDocker: _openDockerOverlay,
-                              clipboard: _clipboard,
-                              filesSettings: _settings.files,
-                              onFilesSettingsChanged: _applyFilesSettings,
-                            ),
-                          ),
-                        if (tab.toolDrawer != null) ...[
-                          AnimatedOpacity(
-                            duration: const Duration(milliseconds: 180),
-                            opacity: tab.toolDrawerOpen ? 1 : 0,
-                            child: IgnorePointer(
-                              ignoring: !tab.toolDrawerOpen,
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: _closeDrawer,
-                                  child: ColoredBox(
-                                    color: context.appColors.scrim,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final toolDrawerWidth = math.min(720.0, constraints.maxWidth);
+              final gitOverlayWidth = math.min(720.0, constraints.maxWidth);
+              final dockerOverlayWidth = math.min(720.0, constraints.maxWidth);
+              return Stack(
+                fit: StackFit.expand,
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Column(
+                    children: [
+                      _TabBar(
+                        tabs: _tabs,
+                        activeIndex: _activeTab,
+                        onSelect: _onTabTapped,
+                        onAddTab: () => _addTab(),
+                      ),
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          clipBehavior: Clip.hardEdge,
+                          children: [
+                            if (disconnectedSsh)
+                              _DisconnectedSshView(
+                                connectionName: tab.sshConnectionName,
+                                directory: tab.directory,
+                                onReconnect: () =>
+                                    unawaited(_reconnectSshTab(tab)),
+                                onClose: () => _closeDisconnectedSshTab(tab),
+                              )
+                            else if (tab.view == WorkspaceView.terminal) ...[
+                              Container(
+                                color: terminalTheme.background,
+                                padding: const EdgeInsets.all(Space.pad),
+                                child: xterm.TerminalView(
+                                  controller.terminal,
+                                  key: ValueKey(controller),
+                                  controller: _viewController,
+                                  theme: terminalTheme,
+                                  textStyle: xterm.TerminalStyle(
+                                    fontSize: terminalSettings.fontSize,
+                                    height: 1.15,
+                                    fontFamily: terminalSettings.fontFamily,
+                                    fontFamilyFallback: const [
+                                      'JetBrains Mono',
+                                      'Fira Code',
+                                      'IBM Plex Mono',
+                                      'DejaVu Sans Mono',
+                                      'Menlo',
+                                      'Consolas',
+                                      'Liberation Mono',
+                                    ],
                                   ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          AnimatedPositioned(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            top: 0,
-                            bottom: 0,
-                            width: toolDrawerWidth,
-                            right: tab.toolDrawerOpen ? 0 : -toolDrawerWidth,
-                            child: IgnorePointer(
-                              ignoring:
-                                  !tab.toolDrawerOpen ||
-                                  tab.gitOverlayOpen ||
-                                  tab.dockerOverlayOpen,
-                              child: ExcludeFocus(
-                                excluding:
-                                    !tab.toolDrawerOpen ||
-                                    tab.gitOverlayOpen ||
-                                    tab.dockerOverlayOpen,
-                                child: Focus(
-                                  focusNode: _drawerFocus,
-                                  child: switch (tab.toolDrawer!) {
-                                    _DrawerKind.scripts => ScriptDrawer(
-                                      store: _store,
-                                      visible: tab.toolDrawerOpen,
-                                      onRun: _runScript,
-                                    ),
-                                    _DrawerKind.options => OptionsDrawer(
-                                      initial: _settings,
-                                      themes: widget.interfaceThemes,
-                                      visible: tab.toolDrawerOpen,
-                                      onApply: _applyOptions,
-                                      onClose: _closeDrawer,
-                                    ),
+                                  padding: EdgeInsets.zero,
+                                  focusNode: _terminalFocus,
+                                  autofocus: false,
+                                  mouseCursor:
+                                      _hoveredTerminalLink != null &&
+                                          identical(
+                                            _hoveredTerminalLinkController,
+                                            controller,
+                                          )
+                                      ? SystemMouseCursors.click
+                                      : SystemMouseCursors.text,
+                                  onHover: (_, offset) =>
+                                      _handleTerminalHover(controller, offset),
+                                  onExit: (_) =>
+                                      _handleTerminalHover(controller, null),
+                                  onKeyEvent: _handleTerminalKey,
+                                  onTapUp: (details, offset) {
+                                    final link = terminalLinkAt(
+                                      controller.terminal,
+                                      offset,
+                                    );
+                                    if (link != null) {
+                                      unawaited(_openTerminalLink(link.uri));
+                                    }
                                   },
+                                  onSecondaryTapUp: _showTerminalMenu,
                                 ),
                               ),
-                            ),
-                          ),
-                        ],
-                        if (tab.gitOverlayPath.isNotEmpty) ...[
-                          AnimatedOpacity(
-                            duration: const Duration(milliseconds: 180),
-                            opacity: tab.gitOverlayOpen ? 1 : 0,
-                            child: IgnorePointer(
-                              ignoring: !tab.gitOverlayOpen,
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: _closeGitOverlay,
-                                  child: ColoredBox(
-                                    color: context.appColors.scrim,
+                              if (shellDown)
+                                Positioned(
+                                  left: 0,
+                                  right: 0,
+                                  bottom: Space.pad,
+                                  child: Center(
+                                    child: _ExitPill(
+                                      code: controller.exitCode!,
+                                      onRestart: _restartActiveShell,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
-                          AnimatedPositioned(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            top: 0,
-                            bottom: 0,
-                            width: gitOverlayWidth,
-                            right: tab.gitOverlayOpen ? 0 : -gitOverlayWidth,
-                            child: IgnorePointer(
-                              ignoring: !tab.gitOverlayOpen,
-                              child: ExcludeFocus(
-                                excluding: !tab.gitOverlayOpen,
-                                child: Focus(
-                                  focusNode: _gitOverlayFocus,
-                                  child: GitDrawer(
-                                    controller: controller,
-                                    path: tab.gitOverlayPath,
-                                    visible: tab.gitOverlayOpen,
-                                  ),
+                            ] else
+                              Focus(
+                                focusNode: _explorerFocus,
+                                child: FilesDrawer(
+                                  key: ValueKey(controller),
+                                  controller: controller,
+                                  path: tab.directory,
+                                  visible: true,
+                                  onNavigate: _navigateWorkspace,
+                                  onClose: () =>
+                                      _setView(WorkspaceView.terminal),
+                                  onOpenGit: _openGitOverlay,
+                                  onOpenDocker: _openDockerOverlay,
+                                  clipboard: _clipboard,
+                                  sshConnections: _sshConnections,
+                                  onSshConnected: _openSshWorkspace,
+                                  filesSettings: _settings.files,
+                                  onFilesSettingsChanged: _applyFilesSettings,
                                 ),
                               ),
-                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (tab.toolDrawer != null) ...[
+                    AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: tab.toolDrawerOpen ? 1 : 0,
+                      child: IgnorePointer(
+                        ignoring: !tab.toolDrawerOpen,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeDrawer,
+                            child: ColoredBox(color: context.appColors.scrim),
                           ),
-                        ],
-                        if (tab.dockerOverlayPath.isNotEmpty) ...[
-                          AnimatedOpacity(
-                            duration: const Duration(milliseconds: 180),
-                            opacity: tab.dockerOverlayOpen ? 1 : 0,
-                            child: IgnorePointer(
-                              ignoring: !tab.dockerOverlayOpen,
-                              child: MouseRegion(
-                                cursor: SystemMouseCursors.click,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: _closeDockerOverlay,
-                                  child: ColoredBox(
-                                    color: context.appColors.scrim,
-                                  ),
-                                ),
+                        ),
+                      ),
+                    ),
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      top: 0,
+                      bottom: 0,
+                      width: toolDrawerWidth,
+                      right: tab.toolDrawerOpen ? 0 : -toolDrawerWidth,
+                      child: IgnorePointer(
+                        ignoring:
+                            !tab.toolDrawerOpen ||
+                            tab.gitOverlayOpen ||
+                            tab.dockerOverlayOpen,
+                        child: ExcludeFocus(
+                          excluding:
+                              !tab.toolDrawerOpen ||
+                              tab.gitOverlayOpen ||
+                              tab.dockerOverlayOpen,
+                          child: Focus(
+                            focusNode: _drawerFocus,
+                            child: switch (tab.toolDrawer!) {
+                              _DrawerKind.scripts => ScriptDrawer(
+                                store: _store,
+                                visible: tab.toolDrawerOpen,
+                                onRun: _runScript,
+                                onClose: _closeDrawer,
                               ),
-                            ),
-                          ),
-                          AnimatedPositioned(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            top: 0,
-                            bottom: 0,
-                            width: dockerOverlayWidth,
-                            right: tab.dockerOverlayOpen
-                                ? 0
-                                : -dockerOverlayWidth,
-                            child: IgnorePointer(
-                              ignoring: !tab.dockerOverlayOpen,
-                              child: ExcludeFocus(
-                                excluding: !tab.dockerOverlayOpen,
-                                child: Focus(
-                                  focusNode: _dockerOverlayFocus,
-                                  child: DockerDrawer(
-                                    controller: controller,
-                                    path: tab.dockerOverlayPath,
-                                    visible: tab.dockerOverlayOpen,
-                                    onClose: _closeDockerOverlay,
-                                  ),
-                                ),
+                              _DrawerKind.options => OptionsDrawer(
+                                initial: _settings,
+                                themes: widget.interfaceThemes,
+                                visible: tab.toolDrawerOpen,
+                                onApply: _applyOptions,
+                                onClose: _closeDrawer,
                               ),
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (tab.gitOverlayPath.isNotEmpty) ...[
+                    AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: tab.gitOverlayOpen ? 1 : 0,
+                      child: IgnorePointer(
+                        ignoring: !tab.gitOverlayOpen,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeGitOverlay,
+                            child: ColoredBox(color: context.appColors.scrim),
+                          ),
+                        ),
+                      ),
+                    ),
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      top: 0,
+                      bottom: 0,
+                      width: gitOverlayWidth,
+                      right: tab.gitOverlayOpen ? 0 : -gitOverlayWidth,
+                      child: IgnorePointer(
+                        ignoring: !tab.gitOverlayOpen,
+                        child: ExcludeFocus(
+                          excluding: !tab.gitOverlayOpen,
+                          child: Focus(
+                            focusNode: _gitOverlayFocus,
+                            child: GitDrawer(
+                              controller: controller,
+                              path: tab.gitOverlayPath,
+                              visible: tab.gitOverlayOpen,
+                              onClose: _closeGitOverlay,
                             ),
                           ),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ],
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (tab.dockerOverlayPath.isNotEmpty) ...[
+                    AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: tab.dockerOverlayOpen ? 1 : 0,
+                      child: IgnorePointer(
+                        ignoring: !tab.dockerOverlayOpen,
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeDockerOverlay,
+                            child: ColoredBox(color: context.appColors.scrim),
+                          ),
+                        ),
+                      ),
+                    ),
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      top: 0,
+                      bottom: 0,
+                      width: dockerOverlayWidth,
+                      right: tab.dockerOverlayOpen ? 0 : -dockerOverlayWidth,
+                      child: IgnorePointer(
+                        ignoring: !tab.dockerOverlayOpen,
+                        child: ExcludeFocus(
+                          excluding: !tab.dockerOverlayOpen,
+                          child: Focus(
+                            focusNode: _dockerOverlayFocus,
+                            child: DockerDrawer(
+                              controller: controller,
+                              path: tab.dockerOverlayPath,
+                              visible: tab.dockerOverlayOpen,
+                              onClose: _closeDockerOverlay,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -1111,6 +1389,7 @@ class _TabBar extends StatelessWidget {
                   path: tabs[i].directory,
                   view: tabs[i].view,
                   active: i == activeIndex,
+                  connectionName: tabs[i].sshConnection?.name,
                   onTap: () => onSelect(i),
                 ),
               ],
@@ -1157,12 +1436,14 @@ class _TabChip extends StatefulWidget {
     required this.view,
     required this.active,
     required this.onTap,
+    this.connectionName,
   });
 
   final String path;
   final WorkspaceView view;
   final bool active;
   final VoidCallback onTap;
+  final String? connectionName;
 
   @override
   State<_TabChip> createState() => _TabChipState();
@@ -1176,7 +1457,10 @@ class _TabChipState extends State<_TabChip> {
 
   String get _label {
     final name = p.basename(widget.path);
-    return name.isEmpty ? widget.path : name;
+    final directory = name.isEmpty ? widget.path : name;
+    final connection = widget.connectionName;
+    if (connection == null || connection.isEmpty) return directory;
+    return '$connection — $directory';
   }
 
   @override
@@ -1207,8 +1491,12 @@ class _TabChipState extends State<_TabChip> {
     final hint = active ? ' · clique para alternar' : '';
     final tabWidth = math.max(minWidth, labelWidth + Space.gap * 2);
 
+    final connection = widget.connectionName;
+    final connectionLine = connection == null || connection.isEmpty
+        ? ''
+        : '\nSSH: $connection';
     return Tooltip(
-      message: '${widget.path}\n$mode$hint',
+      message: '${widget.path}$connectionLine\n$mode$hint',
       waitDuration: const Duration(milliseconds: 500),
       child: SizedBox(
         width: tabWidth,
@@ -1379,10 +1667,9 @@ class _MenuAction extends StatelessWidget {
           child: Row(
             children: [
               if (svgAsset != null)
-                SvgPicture.asset(
+                SvgIcon(
                   svgAsset!,
-                  width: IconSize.base,
-                  height: IconSize.base,
+                  size: IconSize.base,
                   colorFilter: enabled
                       ? null
                       : ColorFilter.mode(color, BlendMode.srcIn),
@@ -1393,6 +1680,102 @@ class _MenuAction extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(fontSize: Type.base, color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DisconnectedSshView extends StatelessWidget {
+  const _DisconnectedSshView({
+    required this.connectionName,
+    required this.directory,
+    required this.onReconnect,
+    required this.onClose,
+  });
+
+  final String? connectionName;
+  final String directory;
+  final VoidCallback onReconnect;
+  final VoidCallback onClose;
+
+  ButtonStyle _buttonStyle(BuildContext context) {
+    return OutlinedButton.styleFrom(
+      foregroundColor: context.appColors.text,
+      side: BorderSide(color: context.appColors.line),
+      minimumSize: const Size(0, 48),
+      padding: const EdgeInsets.symmetric(horizontal: Space.pad),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Corner.radius),
+      ),
+      textStyle: const TextStyle(
+        fontSize: Type.base,
+        fontWeight: FontWeight.w500,
+      ),
+    ).copyWith(
+      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = connectionName == null || connectionName!.isEmpty
+        ? 'Conexão SSH desconectada'
+        : 'Conexão SSH desconectada: ${connectionName!}';
+    return ColoredBox(
+      color: context.appColors.bg,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Space.pad),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lan_rounded, size: 48, color: context.appColors.muted),
+              const SizedBox(height: Space.pad),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontWeight: FontWeight.w600,
+                  color: context.appColors.text,
+                ),
+              ),
+              const SizedBox(height: Space.gap),
+              Text(
+                directory,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: Type.base,
+                  fontFamily: Palette.mono,
+                  color: context.appColors.muted,
+                ),
+              ),
+              const SizedBox(height: Space.pad),
+              SizedBox(
+                width: 320,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: onClose,
+                        style: _buttonStyle(context),
+                        child: const Text('FECHAR'),
+                      ),
+                    ),
+                    const SizedBox(width: Space.gap),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: onReconnect,
+                        style: _buttonStyle(context),
+                        child: const Text('RECONECTAR'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

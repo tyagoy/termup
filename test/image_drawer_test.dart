@@ -66,8 +66,32 @@ void main() {
     }
 
     expect(find.byType(Image), findsOneWidget);
-    expect(find.text('a.png'), findsWidgets);
-    expect(find.text('1 / 10'), findsWidgets);
+    expect(find.text('a.png'), findsOneWidget);
+    expect(find.text('1 / 10'), findsOneWidget);
+    expect(find.text(first.path), findsNothing);
+    final initialSize = tester.getSize(find.byType(Image));
+    expect(initialSize.height, greaterThan(0));
+
+    await tester.tap(find.byTooltip('Configuração de exibição'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Configuração de exibição'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.text('Em relação à altura'), findsOneWidget);
+    expect(find.text('Em relação à largura'), findsOneWidget);
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(100);
+    await tester.pump();
+    expect(find.text('100%'), findsOneWidget);
+    await tester.tap(find.text('Em relação à largura'));
+    await tester.pump();
+    await tester.tap(find.text('SALVAR'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Em relação à largura'), findsNothing);
+    final resized = tester.getSize(find.byType(Image));
+    expect(resized.width, greaterThan(initialSize.width));
+    expect(resized.height, greaterThan(initialSize.height));
 
     await tester.tap(find.byTooltip('Lista de imagens'));
     await tester.pump();
@@ -83,5 +107,51 @@ void main() {
     final built = find.byType(Image).evaluate().length;
     expect(built, greaterThan(0));
     expect(built, lessThan(images.length));
+
+    final listController = tester
+        .widget<ListView>(find.byType(ListView))
+        .controller!;
+    listController.jumpTo(listController.position.maxScrollExtent / 2);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('1 / 10'), findsNothing);
+
+    await tester.tap(find.byTooltip('Configuração de exibição'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(30);
+    await tester.pump();
+    await tester.tap(find.text('SALVAR'));
+    await tester.pump();
+    for (var attempt = 0; attempt < 40; attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      if (find.byType(ListView).evaluate().isNotEmpty &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+          find.text('1 / 10').evaluate().isNotEmpty) {
+        break;
+      }
+    }
+    expect(find.byType(ListView), findsOneWidget);
+    expect(find.text('1 / 10'), findsOneWidget);
+    final resetController = tester
+        .widget<ListView>(find.byType(ListView))
+        .controller!;
+    expect(resetController.offset, closeTo(0, 0.5));
+
+    await tester.tap(find.byTooltip('Imagem única'));
+    await tester.pump();
+    for (var attempt = 0; attempt < 40; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      if (find.byType(Image).evaluate().isNotEmpty &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty) {
+        break;
+      }
+    }
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('Não foi possível'), findsNothing);
   });
 }

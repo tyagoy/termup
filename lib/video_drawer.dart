@@ -251,7 +251,14 @@ class _VideoDrawerState extends State<VideoDrawer> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          MpvVideo(controller: video, fit: BoxFit.contain),
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _togglePlayback(player),
+              child: MpvVideo(controller: video, fit: BoxFit.contain),
+            ),
+          ),
           StreamBuilder<bool>(
             stream: player.buffering.stream,
             initialData: player.buffering.value,
@@ -395,14 +402,23 @@ class _VideoControlsState extends State<_VideoControls> {
                         : Icons.pause_rounded,
                     tooltip: paused ? 'Reproduzir' : 'Pausar',
                     color: Colors.white,
-                    onTap: () {
-                      if (paused && player.completed.value) {
-                        unawaited(player.seek(Duration.zero));
-                        player.play();
-                      } else {
-                        player.playOrPause();
-                      }
-                    },
+                    onTap: () => _togglePlayback(player),
+                  );
+                },
+              ),
+              const SizedBox(width: Space.gap),
+              StreamBuilder<bool>(
+                stream: player.loopFile.stream,
+                initialData: player.loopFile.value,
+                builder: (context, snapshot) {
+                  final looping = snapshot.data ?? false;
+                  return _VideoIconButton(
+                    icon: looping
+                        ? Icons.repeat_one_on_rounded
+                        : Icons.repeat_one_rounded,
+                    tooltip: looping ? 'Desativar repetição' : 'Repetir vídeo',
+                    color: looping ? context.appColors.accent : Colors.white,
+                    onTap: () => player.setLoopFile(!looping),
                   );
                 },
               ),
@@ -476,6 +492,15 @@ class _VideoControlsState extends State<_VideoControls> {
     fontFamily: Palette.mono,
     color: Colors.white70,
   );
+}
+
+void _togglePlayback(Player player) {
+  if (player.paused.value && player.completed.value) {
+    unawaited(player.seek(Duration.zero));
+    player.play();
+  } else {
+    player.playOrPause();
+  }
 }
 
 String _formatDuration(Duration duration) {

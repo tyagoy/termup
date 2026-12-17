@@ -24,6 +24,7 @@ Future<void> _pumpDrawer(
   required String directory,
   required ClipboardStore store,
   required VoidCallback onChanged,
+  bool remote = false,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -31,7 +32,7 @@ Future<void> _pumpDrawer(
         body: ClipboardDrawer(
           controller: controller,
           directory: directory,
-          remote: false,
+          remote: remote,
           store: store,
           onChanged: onChanged,
         ),
@@ -92,7 +93,7 @@ void main() {
     expect(File(p.join(destination.path, 'a.txt')).readAsStringSync(), 'hello');
     expect(changed, isTrue);
     expect(store.items, hasLength(1));
-    expect(find.textContaining('copiado'), findsOneWidget);
+    expect(find.textContaining('copiado'), findsNothing);
   });
 
   testWidgets('moves an item and removes it from the clipboard', (
@@ -136,7 +137,7 @@ void main() {
     expect(source.existsSync(), isFalse);
     expect(File(p.join(destination.path, 'b.txt')).readAsStringSync(), 'bye');
     expect(store.items, isEmpty);
-    expect(find.textContaining('movido'), findsOneWidget);
+    expect(find.textContaining('movido'), findsNothing);
   });
 
   testWidgets('offers to keep both when the destination exists', (
@@ -186,6 +187,71 @@ void main() {
     expect(
       File(p.join(destination.path, 'c (1).txt')).readAsStringSync(),
       'new',
+    );
+  });
+
+  testWidgets('explains when cross-context transfer has no direct session', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('termup_clip_');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final store = ClipboardStore();
+    store.add(
+      ClipboardItem(
+        name: 'remote.txt',
+        path: '/home/remoto/remote.txt',
+        isDirectory: false,
+        operation: ClipboardOperation.copy,
+        remote: true,
+      ),
+    );
+    final controller = TerminalController(initialDirectory: root.path);
+    addTearDown(controller.dispose);
+
+    await _pumpDrawer(
+      tester,
+      controller: controller,
+      directory: root.path,
+      store: store,
+      onChanged: () {},
+    );
+
+    await tester.tap(find.text('remote.txt'));
+    await tester.pump();
+    expect(
+      find.text('A sessão SSH de origem não está mais disponível.'),
+      findsOneWidget,
+    );
+    expect(store.items, hasLength(1));
+
+    store.clear();
+    final localFile = File(p.join(root.path, 'local.txt'))
+      ..writeAsStringSync('x');
+    store.add(
+      ClipboardItem(
+        name: 'local.txt',
+        path: localFile.path,
+        isDirectory: false,
+        operation: ClipboardOperation.copy,
+        remote: false,
+      ),
+    );
+    await _pumpDrawer(
+      tester,
+      controller: controller,
+      directory: '/remote',
+      remote: true,
+      store: store,
+      onChanged: () {},
+    );
+    await tester.pump();
+    await tester.tap(find.text('local.txt'));
+    await tester.pump();
+    expect(
+      find.text(
+        'Transferências entre local e SSH exigem uma conexão SSH direta.',
+      ),
+      findsOneWidget,
     );
   });
 }
